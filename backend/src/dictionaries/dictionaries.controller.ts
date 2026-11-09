@@ -49,6 +49,15 @@ export class DictionariesController {
   }
 
   /**
+   * The file of a language (GET /dictionaries/de/file). The app downloads from
+   * here: the cPanel host's Apache answers 403 to any URL ending in `.db`.
+   */
+  @Get(':language/file')
+  downloadLanguage(@Param('language') language: string, @Res() res: Response): void {
+    this.download(`${language}-ru.db`, res);
+  }
+
+  /**
    * The file itself (e.g. GET /dictionaries/de-ru.db), with Range and ETag
    * support so downloads can resume and be cached.
    */

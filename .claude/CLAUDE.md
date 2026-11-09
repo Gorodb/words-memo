@@ -122,10 +122,10 @@ The source data comes from Wiktionary (kaikki.org / wiktextract, CC BY-SA), not 
   - Read JSONL with `jsonl.ts`: `readline` breaks on the lone `\r` that appears inside entries.
 - **Shared with the app**: `src/features/dictionary/searchKey.ts` and `queries.ts` are imported by both the build/tests and the app. They use `.ts` import extensions so plain Node can load them.
 - **App**:
-  - Dictionaries are downloaded from the backend (`${SYNC_API_URL}/dictionaries/<lang>-ru.db`, served from its `dictionaries/` folder or `DICTIONARIES_DIR`) into `DocumentDirectoryPath/dictionaries`. The website uses the same files through `GET /dictionaries/:lang/search|translations` and `/languages/:code/similar`.
+  - Dictionaries are downloaded from the backend (`${SYNC_API_URL}/dictionaries/<lang>/file`, served from its `dictionaries/` folder or `DICTIONARIES_DIR`; not `/<lang>-ru.db`, which the production host's Apache blocks) into `DocumentDirectoryPath/dictionaries`. The website uses the same files through `GET /dictionaries/:lang/search|translations` and `/languages/:code/similar`.
   - `dictionaryStore` tracks the status per language, and `dictionary.ts` opens them with op-sqlite (absolute `location`).
   - `wordForm(languageCode, …)` wires the suggestions.
-- `dictionaries/` is gitignored. Never import dictionary files through Metro or commit them.
+- Built files go in `mobile/dictionaries/build/` (Docker mounts it into the backend; `npm run start:dev` needs `DICTIONARIES_DIR=../mobile/dictionaries/build` or copies in `backend/dictionaries/`). `mobile/dictionaries/` is gitignored. Never import dictionary files through Metro or commit them.
 
 ## Testing
 

@@ -4,7 +4,7 @@ Account, sync and library server for the wordsLearning app and website: NestJS 1
 
 - **The phone app** stays offline-first. Its SQLite database is the only thing it reads from, and it syncs a copy per account through `/sync`.
 - **The website** (`web/`) works directly on that copy through the library routes (`/languages`, `/folders`, `/sets`, `/words`, `/rules`, `/backup`). Its changes reach the phones with their next sync, which live updates (`GET /events`) start right away.
-- **Dictionaries**: the Wiktionary `<lang>-ru.db` files live on this server. The app downloads them from `GET /dictionaries/<file>`, and the website looks words up through the API.
+- **Dictionaries**: the Wiktionary `<lang>-ru.db` files live on this server. The app downloads them from `GET /dictionaries/<lang>/file`, and the website looks words up through the API.
 
 ## Run
 
@@ -69,7 +69,7 @@ package-lock.json
 
 1. cPanel → **File Manager**: create a folder outside `public_html`, e.g. `/home/<cpuser>/words-api`.
 2. Upload the files there. The easiest way is to zip them locally, upload the zip, then use **Extract**. FTP/SFTP or `scp` also work.
-3. **Dictionaries**: create the folder `dictionaries` inside it (`/home/<cpuser>/words-api/dictionaries`). Upload `de-ru.db` and `en-ru.db` from the repo's `mobile/dictionaries/build/` there; `npm run dict:build` in `mobile/` makes them. They are about 18 and 14 MB. If File Manager's upload limit is lower, zip them first or use FTP. The app downloads them from `https://api.example.com/dictionaries/de-ru.db`; `GET /dictionaries` lists what the server has.
+3. **Dictionaries**: create the folder `dictionaries` inside it (`/home/<cpuser>/words-api/dictionaries`). Upload `de-ru.db` and `en-ru.db` from the repo's `mobile/dictionaries/build/` there; `npm run dict:build` in `mobile/` makes them. They are about 18 and 14 MB. If File Manager's upload limit is lower, zip them first or use FTP. The app downloads them from `https://api.example.com/dictionaries/de/file` (not `/de-ru.db`: cPanel's Apache answers 403 to URLs ending in `.db`, and Passenger turns that into `404 Cannot GET /403.shtml`); `GET /dictionaries` lists what the server has.
 
 ### 4. Create the Node.js app
 
@@ -122,7 +122,7 @@ New migrations run on that restart.
   - The DB user wasn't added to the database.
   - The Node.js version is older than 22.18.
 - **`no pg_hba.conf entry for host "127.0.0.1"`**: the host's PostgreSQL doesn't accept TCP logins from 127.0.0.1, only from its Unix socket. Put the socket directory in `DATABASE_URL` as `host` and leave the host part empty: `postgres://<user>:<password>@/<database>?host=/var/run/postgresql` (on some hosts the directory is `/tmp`; look for the `.s.PGSQL.5432` file). If that fails with `Peer authentication failed`, ask the host to allow password logins for your user, either over the socket or from `127.0.0.1/32`.
-- **The app says "The dictionary is not on the server yet (HTTP 404)"**: the file isn't in `dictionaries/` in the application root (or in `DICTIONARIES_DIR`). Names must be exactly `de-ru.db` and `en-ru.db`. `GET /dictionaries` shows what the server finds.
+- **The app says "The dictionary is not on the server yet (HTTP 404)"**: the file isn't in `dictionaries/` in the application root (or in `DICTIONARIES_DIR`). Names must be exactly `de-ru.db` and `en-ru.db`. `GET /dictionaries` shows what the server finds. If it lists them but a download says `Cannot GET /403.shtml`, the app is using a `.db` URL that Apache blocks; it must download from `/dictionaries/<lang>/file`.
 - **Live updates arrive late or all at once**: something in front of Passenger buffers responses (LiteSpeed, nginx, a CDN). Ask the host to turn off response buffering for the API's domain. Clients still get every change with their next sync or refresh.
 - **The first sync fails with 413** on a large word list: the web server in front of Passenger has its own request size limit. Ask the host to raise `LimitRequestBody` (Apache) or the LiteSpeed request body limit to at least 50 MB.
 
@@ -193,7 +193,8 @@ All bearer. Rows are written with the user's next sync version, under the same p
 | | | |
 |---|---|---|
 | `GET /dictionaries` | | `[{language, file, sizeBytes, format, updatedAt}]` |
-| `GET /dictionaries/de-ru.db` | | the file, with `Range` (resumable) and `ETag` |
+| `GET /dictionaries/de/file` | | the file, with `Range` (resumable) and `ETag`; the app downloads from here |
+| `GET /dictionaries/de-ru.db` | | the same file (blocked by Apache on cPanel hosts) |
 | `GET /dictionaries/:language/search?q=` | | up to 8 entries by prefix of the lemma or any form, umlauts folded |
 | `GET /dictionaries/:language/translations?term=` | | Russian translations of the term's main form |
 

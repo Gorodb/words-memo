@@ -152,7 +152,7 @@ Built from **Wiktionary** via kaikki.org / wiktextract (CC BY-SA 4.0). The origi
   - German adjectives: `gut, besser, am besten`.
   - English irregular verbs: `go, went, gone`.
 - **Lookup**: prefix search over the lemma and every form, with umlauts folded. Typing `isst` finds essen, and `apfel` finds Äpfel.
-- **Distribution**: the backend serves them (`GET /dictionaries/<lang>-ru.db`, files uploaded into its `dictionaries/` folder; see backend/README.md). The Languages tab downloads them with progress and checks `meta.format`. The website looks words up through the backend instead of downloading.
+- **Distribution**: the backend serves them (`GET /dictionaries/<lang>/file`, files uploaded into its `dictionaries/` folder; see backend/README.md). The Languages tab downloads them with progress and checks `meta.format`. The website looks words up through the backend instead of downloading.
 - **In the word sheet**:
   - The word field suggests entries, and picking one fills in the full forms.
   - The translation field then suggests that entry's Russian glosses. You can still type freely.
@@ -204,7 +204,7 @@ Every mode has **Shuffle** and **Hide learned**. Hide learned hides revealed or 
 2. ✅ **DB layer + Folders/Sets CRUD**: op-sqlite, migrations, repositories, create and rename bottom sheet, long-press Rename / Delete, Sets tab grouped by folder, persisted settings.
 3. ✅ **Words**: shared bottom-sheet form (fields, required, suggestions, example pairs), Set screen with "To learn" / "Learned" parts, swipe to Edit / Delete, tap to expand examples, and selection mode. Remaining: search.
 4. ✅ **Backup**: export (save / share), import with preview and merge, share a set, unit and round-trip tests.
-5. ✅ **Dictionaries**: Wiktionary build script, download flow, and forms and translation suggestions. Remaining: upload `de-ru.db` / `en-ru.db` to the server's `dictionaries/` folder.
+5. ✅ **Dictionaries**: Wiktionary build script, download flow, and forms and translation suggestions. Files are uploaded to the server's `dictionaries/` folder; the app downloads via `/dictionaries/<lang>/file` because the host blocks `.db` URLs.
 6. ✅ **Study modes**: registry plus the first 4 modes. Later: more modes, and spaced repetition.
 7. Polish: app icon, iOS build check on the Mac.
 8. ✅ **Set tiles + flashcards**: Learn / Flashcards tiles on the Set screen, flashcards game, Reset progress.
