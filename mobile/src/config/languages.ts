@@ -17,15 +17,16 @@ export interface DictionaryInfo {
 
 /**
  * <lang>-ru dictionaries built by `npm run dict:build` (Russian Wiktionary)
- * are served by our backend (`GET /dictionaries/<lang>-ru.db`, see
+ * are served by our backend (`GET /dictionaries/<lang>/file`, see
  * backend/README.md for uploading them). No account needed to download.
+ * Not `/<lang>-ru.db`: the production host's Apache blocks URLs ending in `.db`.
  */
 const DICTIONARY_BASE = `${SYNC_API_URL}/dictionaries`;
 
 /** Bundled languages missing here have no dictionary: no download, no suggestions. */
 export const DICTIONARIES: Partial<Record<LanguageCode, DictionaryInfo>> = {
-  en: { url: `${DICTIONARY_BASE}/en-ru.db`, sizeMB: 14 },
-  de: { url: `${DICTIONARY_BASE}/de-ru.db`, sizeMB: 18 },
+  en: { url: `${DICTIONARY_BASE}/en/file`, sizeMB: 14 },
+  de: { url: `${DICTIONARY_BASE}/de/file`, sizeMB: 18 },
 };
 
 /** Must match FORMAT_VERSION in scripts/dictionary/schema.ts. */
