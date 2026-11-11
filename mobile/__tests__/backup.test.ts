@@ -127,14 +127,44 @@ describe('parseBackup', () => {
     const set = parsed.languages[0].sets[0];
     expect(set.words[0].description).toBe('**x**');
     expect(set.rules).toEqual([
-      { title: 'Perfekt', text: 'haben', createdAt: 7, updatedAt: 100 },
+      {
+        title: 'Perfekt',
+        text: 'haben',
+        images: [],
+        createdAt: 7,
+        updatedAt: 100,
+      },
       {
         title: '',
         text: 'no title (older version)',
+        images: [],
         createdAt: 100,
         updatedAt: 100,
       },
     ]);
+  });
+
+  test('reads rule images; rejects ones that are not base64', () => {
+    const file = (images: unknown) =>
+      JSON.stringify({
+        app: 'wordsLearning',
+        version: 1,
+        languages: [
+          { code: 'de', sets: [{ name: 'S', rules: [{ text: 'r', images }] }] },
+        ],
+      });
+    const parsed = parseBackup(
+      file([{ width: 20, height: '?', data: 'AAEC\nAw==' }]),
+    );
+    expect(parsed.languages[0].sets[0].rules[0].images).toEqual([
+      { width: 20, height: 0, data: 'AAECAw==' },
+    ]);
+    expect(() => parseBackup(file([{ data: '<svg>' }]))).toThrow(
+      'is not an image',
+    );
+    expect(() =>
+      parseBackup(file(Array.from({ length: 21 }, () => ({ data: 'AA==' })))),
+    ).toThrow('more than 20 images');
   });
 
   test('rejects other files with a readable message', () => {
@@ -253,6 +283,7 @@ describe('planImport', () => {
     const rule = (text: string) => ({
       title: text,
       text,
+      images: [],
       createdAt: 1,
       updatedAt: 1,
     });
@@ -291,8 +322,43 @@ describe('planImport', () => {
       ['a', 'New'],
       ['new2', 'Known'], // ids: rule New=new1, set B=new2
     ]);
+    expect(plan.insertRules[0].images).toEqual([]);
     expect(plan.summary.rulesAdded).toBe(2);
     expect(describeSummary(plan.summary)).toContain('2 rules added');
+  });
+
+  test('imported rule images get new ids and keep their bytes', () => {
+    const plan = planImport(
+      backup([
+        {
+          code: 'de',
+          folders: [],
+          sets: [
+            {
+              name: 'A',
+              createdAt: 1,
+              updatedAt: 1,
+              words: [],
+              rules: [
+                {
+                  title: 'T',
+                  text: 'x',
+                  images: [{ width: 2, height: 1, data: 'AA==' }],
+                  createdAt: 1,
+                  updatedAt: 1,
+                },
+              ],
+            },
+          ],
+        },
+      ]),
+      () => ({ ...empty(), sets: [{ id: 'a', name: 'A' }] }),
+      known('de'),
+      ids(),
+    );
+    expect(plan.insertRules[0].images).toEqual([
+      { id: 'new2', width: 2, height: 1, data: 'AA==' },
+    ]);
   });
 
   test('folders are matched or created, and sets are added to them once', () => {

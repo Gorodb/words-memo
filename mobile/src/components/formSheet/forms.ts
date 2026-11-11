@@ -10,6 +10,8 @@ import {
   exactEntries,
   suggestEntries,
 } from '../../features/dictionary/dictionary';
+import { MAX_RULE_IMAGES } from '../../features/backup/format';
+import { pickImages } from '../../features/images/pickImages';
 import { isDictionaryInstalled } from '../../features/dictionary/dictionaryStore';
 import type { DictionaryEntry } from '../../features/dictionary/queries';
 import {
@@ -192,7 +194,7 @@ export function wordForm(options: {
   };
 }
 
-/** A rule: a required title and a required Markdown text area. */
+/** A rule: a required title, a required Markdown text area and optional images. */
 export function ruleForm(options: {
   title: string;
   initial?: RuleInput;
@@ -218,8 +220,13 @@ export function ruleForm(options: {
         hint: MARKDOWN_HINT,
       },
     ],
-    onSubmit: ({ values }) =>
-      options.onSubmit({ title: values.title, text: values.text }),
+    images: {
+      initial: options.initial?.images,
+      max: MAX_RULE_IMAGES,
+      pick: pickImages,
+    },
+    onSubmit: ({ values, images }) =>
+      options.onSubmit({ title: values.title, text: values.text, images }),
   };
 }
 

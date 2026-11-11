@@ -15,8 +15,17 @@ import {
   wordForm,
   wordOrRuleForm,
 } from '../src/components/formSheet/forms';
-import { buildResult, canSubmit } from '../src/components/formSheet/form';
+import {
+  addImages,
+  buildResult,
+  canSubmit,
+} from '../src/components/formSheet/form';
+import { pickImages } from '../src/features/images/pickImages';
 import { ThemeProvider } from '../src/theme/ThemeProvider';
+
+jest.mock('../src/features/images/pickImages', () => ({
+  pickImages: jest.fn(() => Promise.resolve([])),
+}));
 
 const metrics = {
   frame: { x: 0, y: 0, width: 390, height: 844 },
@@ -72,7 +81,15 @@ describe('form logic', () => {
     expect(result).toEqual({
       values: { term: 'Haus', note: '' },
       examples: [{ text: 'Das Haus ist groß.', translation: 'Дом большой.' }],
+      images: [],
     });
+  });
+
+  test('picked images are appended once, up to the limit', () => {
+    const image = (id: string) => ({ id, width: 1, height: 1 });
+    expect(
+      addImages([image('a')], [image('a'), image('b'), image('c')], 2),
+    ).toEqual([image('a'), image('b')]);
   });
 });
 
@@ -227,9 +244,36 @@ describe('FormSheet', () => {
     expect(onRule).toHaveBeenCalledWith({
       title: 'Perfekt',
       text: 'haben + **PII**',
+      images: [],
     });
     expect(onWord).not.toHaveBeenCalled();
     jest.useRealTimers();
+  });
+
+  test('rule form: images are kept, added and removed', async () => {
+    const picked = { id: 'new-img', width: 30, height: 20 };
+    jest.mocked(pickImages).mockResolvedValueOnce([picked]);
+    const s = await renderSheet();
+    const onSubmit = jest.fn();
+    const old = { id: 'old-img', width: 10, height: 10 };
+    await s.act(() =>
+      s.ref.current!.open(
+        ruleForm({
+          title: 'Edit rule',
+          initial: { title: 'T', text: 'x', images: [old] },
+          onSubmit,
+        }),
+      ),
+    );
+    await s.act(() => s.button('+ Add image').props.onPress());
+    expect(pickImages).toHaveBeenCalledWith(19);
+    await s.act(() => s.button('Remove image 1').props.onPress());
+    await s.act(() => s.button('Save').props.onPress());
+    expect(onSubmit).toHaveBeenCalledWith({
+      title: 'T',
+      text: 'x',
+      images: [picked],
+    });
   });
 
   test('edit word form is prefilled, including examples', async () => {

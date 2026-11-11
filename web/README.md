@@ -70,7 +70,7 @@ server.cjs      the startup file
 package.json
 ```
 
-1. Pack them into a zip. On Windows, run `tar -a -c -f words-web.zip dist server.cjs package.json` in `web/`. On macOS / Linux, run `zip -r words-web.zip dist server.cjs package.json`.
+1. Pack them into a zip. `node build.mjs web` in the repo root builds the site and writes exactly these to `web.zip` there. By hand: on Windows, run `tar -a -c -f words-web.zip dist server.cjs package.json` in `web/`. On macOS / Linux, run `zip -r words-web.zip dist server.cjs package.json`.
 2. cPanel → **File Manager**: create a folder **outside** `public_html`, for example `/home/<cpuser>/words-web`.
 3. Open that folder, **Upload** the zip, then right-click it → **Extract**. The folder should now contain `dist/`, `server.cjs` and `package.json`. Delete the zip.
 

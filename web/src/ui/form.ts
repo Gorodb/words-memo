@@ -1,5 +1,5 @@
 /** Pure form logic of FormSheet, kept separate so it can be unit tested. */
-import type { Example } from '../domain/types';
+import type { Example, RuleImage } from '../domain/types';
 
 export interface FormSuggestion {
   key: string;
@@ -58,11 +58,18 @@ export interface FormExamplesConfig {
   translationPlaceholder?: string;
 }
 
+/** Turns on "+ Add image" and a row of attached image thumbnails. */
+export interface FormImagesConfig {
+  initial?: RuleImage[];
+}
+
 export interface FormResult {
   /** Trimmed value of every field, by key. */
   values: Record<string, string>;
   /** Trimmed examples; rows with a blank example text are dropped. */
   examples: Example[];
+  /** Attached images in order ([] when the form has no images). */
+  images: RuleImage[];
 }
 
 export interface ExampleItem extends Example {
@@ -91,6 +98,7 @@ export function buildResult(
   fields: FormField[],
   values: Record<string, string>,
   examples: ExampleItem[],
+  images: RuleImage[] = [],
 ): FormResult {
   return {
     values: Object.fromEntries(
@@ -99,5 +107,6 @@ export function buildResult(
     examples: examples
       .map(e => ({ text: e.text.trim(), translation: e.translation.trim() }))
       .filter(e => e.text !== ''),
+    images: images.map(({ id, width, height }) => ({ id, width, height })),
   };
 }

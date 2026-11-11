@@ -56,7 +56,7 @@ npm ci
 npm run build
 ```
 
-Upload these files and folders, **without `node_modules`**:
+Upload these files and folders, **without `node_modules`** (`node build.mjs backend` in the repo root builds and packs them into `backend.zip` there):
 
 ```
 app.cjs
@@ -137,9 +137,12 @@ All bodies are JSON. Errors look like `{ code?, message }`, and the app branches
 | `POST /auth/logout` | bearer | 204, revokes the token |
 | `GET /auth/me` | bearer | `{id, email}` |
 | `POST /sync` | bearer, `SyncRequest` | `SyncResponse` · 409 `SYNC_CURSOR_AHEAD` · 400 `BAD_SYNC_REQUEST` · 401 `UNAUTHORIZED` |
-| `POST /shares` | bearer, `{payload}` (the app's backup file, `kind: 'sets'`, ≤ 5 MB) | 201 `{code, expiresAt}` · 400 `BAD_SHARE_PAYLOAD` · 429 `TOO_MANY_SHARES` |
+| `POST /shares` | bearer, `{payload}` (the app's backup file, `kind: 'sets'`, ≤ 40 MB: rule images travel inside it) | 201 `{code, expiresAt}` · 400 `BAD_SHARE_PAYLOAD` · 429 `TOO_MANY_SHARES` |
 | `GET /shares/:code` | | `{payload, expiresAt}` without using the code · 404 `SHARE_NOT_FOUND` |
 | `POST /shares/:code/redeem` | | `{payload, expiresAt}` and the code is gone · 404 `SHARE_NOT_FOUND` |
+| `PUT /images/:id` | bearer, `{data: <base64>}` (JPEG only, checked from the bytes, ≤ 8 MB; the apps convert every image to JPEG of at most Full HD) | 204 · 400 `BAD_IMAGE` |
+| `GET /images/:id` | bearer | the image bytes (cached `private, immutable`) · 404 `IMAGE_NOT_FOUND` |
+| `POST /images/missing` | bearer, `{ids}` | `{missing}`: the ids the server doesn't have yet |
 | `GET /events` | bearer, `X-Client-Id` | server-sent events, see below |
 | `GET /health` | | `{ok: true}` |
 
@@ -177,13 +180,13 @@ All bearer. Rows are written with the user's next sync version, under the same p
 | `POST /sets/:id/words` | `{term, translation, examples?, description?}` | 201, on top of "To learn" |
 | `PUT /sets/:id/words/order` | `{ids}` | 204, manual order within the first word's group (to learn / learned × starred) |
 | `GET /sets/:id/sample-outside?limit=` | | random words of the language from other sets ("Study words" options) |
-| `GET /sets/:id/rules` · `POST /sets/:id/rules` | `{title, text}` | oldest first · 201 |
+| `GET /sets/:id/rules` · `POST /sets/:id/rules` | `{title, text, images?}` | oldest first · 201 |
 | `GET /sets/:id/export` · `POST /sets/:id/share-code` | | the set as a backup file · 201 `{code, expiresAt}` |
 | `GET /words?ids=a,b` | | words by id, in that order |
 | `PATCH /words/:id` | `{term?, translation?, examples?, description?, learned?, favorite?}` | the word; `learned` / `favorite` move it to the top of its new group |
 | `DELETE /words/:id` | | 204 |
 | `POST /words/learned` | `{ids}` | 204 |
-| `PATCH` · `DELETE /rules/:id` | `{title, text}` | rule · 204 |
+| `PATCH` · `DELETE /rules/:id` | `{title, text, images?}` (`images` missing = keep) | rule · 204 |
 | `GET /backup/export` | | everything as the app's backup file |
 | `POST /backup/import/preview` · `POST /backup/import` | a backup file | `{summary, setNames, languageCodes}`; import merges with the app's rules and never deletes |
 | `GET /backup/shares/:code/preview` · `POST /backup/shares/:code/import` | | the same for a share code; import uses the code up |
@@ -207,8 +210,10 @@ All bearer. Rows are written with the user's next sync version, under the same p
   - Deletions stay as tombstones (`deleted = true`) so other devices can pull them.
   - `SYNC_CURSOR_AHEAD` means the cursor is newer than the server's history (the DB was reset or restored). The app then runs a full sync again.
 
+- **Rule images** (`src/images/`): a rule lists its images as `images: [{id, width, height}]` (a synced field; missing from older apps = none). The bytes aren't synced rows: clients upload each one with `PUT /images/:id` (the app after its `/sync` push, asking `POST /images/missing` first) and download it with `GET /images/:id`. They're stored per user in `rule_images` (bytea). Images that no live rule lists are deleted after 7 days, on start and daily. Backup files and share codes carry the bytes as base64 (`rules[].images[].data`); importing gives them new ids.
+
 - **Share codes** (`src/shares/`): a code is 8 characters from `ABCDEFGHJKMNPQRSTUVWXYZ23456789`; lookups ignore case, spaces and dashes. It stores a snapshot of the set, works once (redeem is a single `DELETE … RETURNING`) and for 7 days. One account can hold 100 unused codes. Reading and redeeming need no account, so a future website link works for anyone. Expired rows are deleted on start and every 7 days (the start-up run matters on Passenger, which idles and restarts the app).
 
 ## Schema
 
-`users`, `auth_tokens`, `shared_sets` (share codes, see above), plus one table per synced type. Those have the primary key `(user_id, id)`, the app's columns, `version` and `deleted`, with an index on `(user_id, version)`. There are no foreign keys between the content tables: devices push in any order, and the app skips rows whose parent it doesn't have. The library routes (`src/library/`) read the same tables, filtering on `deleted = false`, and write by bumping `version` the same way `/sync` does (`LibraryStore`). `src/library/shared/` and `src/dictionaries/{queries,searchKey,similarWords}.ts` are copies of the app's pure modules (backup format and merge, dictionary queries); keep them in step.
+`users`, `auth_tokens`, `shared_sets` (share codes, see above), `rule_images` (image bytes, see above), plus one table per synced type. Those have the primary key `(user_id, id)`, the app's columns, `version` and `deleted`, with an index on `(user_id, version)`. There are no foreign keys between the content tables: devices push in any order, and the app skips rows whose parent it doesn't have. The library routes (`src/library/`) read the same tables, filtering on `deleted = false`, and write by bumping `version` the same way `/sync` does (`LibraryStore`). `src/library/shared/` and `src/dictionaries/{queries,searchKey,similarWords}.ts` are copies of the app's pure modules (backup format and merge, dictionary queries); keep them in step.

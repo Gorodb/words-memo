@@ -8,6 +8,11 @@ import type { ExistingLanguage, ImportPlan } from '../../features/backup/merge';
 import { BACKUP_APP, BACKUP_VERSION } from '../../features/backup/format';
 import { notifyChanged } from '../changes';
 import { getDb } from '../database';
+import {
+  readImageBase64,
+  writeImageBase64,
+} from '../../features/images/imageFiles';
+import { parseRuleImages } from './rules';
 import { parseExamples } from './words';
 
 async function setsWithWords(
@@ -57,9 +62,19 @@ async function setsWithWords(
     ids,
   );
   for (const r of rules) {
+    // The bytes travel in the file. Images this phone hasn't downloaded yet
+    // are left out.
+    const images = [];
+    for (const image of parseRuleImages(r.images_json)) {
+      const data = await readImageBase64(image.id);
+      if (data) {
+        images.push({ width: image.width, height: image.height, data });
+      }
+    }
     result.get(r.set_id as string)?.rules.push({
       title: (r.title as string | null) ?? '',
       text: r.text as string,
+      images,
       createdAt: r.created_at as number,
       updatedAt: r.updated_at as number,
     });
@@ -200,6 +215,12 @@ export function loadExisting(languageCode: LanguageCode): ExistingLanguage {
 /** Applies an import plan in one transaction (all or nothing). */
 export async function applyImportPlan(plan: ImportPlan): Promise<void> {
   const now = Date.now();
+  // Files first: if the transaction fails, they're unlisted and get cleaned up.
+  for (const rule of plan.insertRules) {
+    for (const image of rule.images) {
+      await writeImageBase64(image.id, image.data);
+    }
+  }
   await getDb().transaction(async tx => {
     for (const l of plan.createLanguages) {
       await tx.execute(
@@ -264,14 +285,17 @@ export async function applyImportPlan(plan: ImportPlan): Promise<void> {
     }
     for (const r of plan.insertRules) {
       await tx.execute(
-        `INSERT INTO rules (id, set_id, language_code, title, text, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO rules (id, set_id, language_code, title, text, images_json, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           r.id,
           r.setId,
           r.languageCode,
           r.title,
           r.text,
+          JSON.stringify(
+            r.images.map(({ id, width, height }) => ({ id, width, height })),
+          ),
           r.createdAt,
           r.updatedAt,
         ],

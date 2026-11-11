@@ -6,6 +6,8 @@
  * every matching word.
  */
 import { BadRequestException, Injectable } from '@nestjs/common';
+import { ImageDataError, parseImageUpload } from '../images/image-data.ts';
+import { ImagesService } from '../images/images.service.ts';
 import type { SharePayload } from '../shares/share-payload.ts';
 import { SharesService, type ShareCreated } from '../shares/shares.service.ts';
 import { compareWords, createId } from './domain.ts';
@@ -30,6 +32,7 @@ export class BackupService {
   constructor(
     private readonly library: LibraryService,
     private readonly shares: SharesService,
+    private readonly images: ImagesService,
   ) {}
 
   // Export
@@ -71,10 +74,21 @@ export class BackupService {
       });
     }
     const rules = (await reader.list('rules', { setId: ids })).sort((a, b) => a.createdAt - b.createdAt);
+    // Images not uploaded yet (a phone still offline) are left out.
+    const bytes = await this.images.many(
+      reader.userId,
+      rules.flatMap(r => r.images.map(i => i.id)),
+    );
     for (const r of rules) {
       result.get(r.setId)?.rules.push({
         title: r.title,
         text: r.text,
+        images: r.images.flatMap(i => {
+          const image = bytes.get(i.id);
+          return image
+            ? [{ width: i.width, height: i.height, data: image.data.toString('base64') }]
+            : [];
+        }),
         createdAt: r.createdAt,
         updatedAt: r.updatedAt,
       });
@@ -275,7 +289,24 @@ export class BackupService {
     }
     // The file lists words newest first; createdAt keeps that order.
     await w.put('words', ...plan.insertWords.map(x => ({ ...x, sortAt: x.createdAt })));
-    await w.put('rules', ...plan.insertRules);
+    // Image bytes go to rule_images; the rule keeps the list. Unreadable ones are dropped.
+    const files: Array<{ id: string; data: Buffer; mime: string }> = [];
+    const rules = plan.insertRules.map(({ images, ...rule }) => ({
+      ...rule,
+      images: images.flatMap(image => {
+        try {
+          files.push({ id: image.id, ...parseImageUpload({ data: image.data }) });
+          return [{ id: image.id, width: image.width, height: image.height }];
+        } catch (e) {
+          if (e instanceof ImageDataError) {
+            return [];
+          }
+          throw e;
+        }
+      }),
+    }));
+    await w.putImages(files);
+    await w.put('rules', ...rules);
   }
 
   // Share codes

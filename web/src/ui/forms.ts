@@ -151,7 +151,7 @@ export function wordForm(options: {
   };
 }
 
-/** A rule: a required title and a required Markdown text area. */
+/** A rule: a required title, a required Markdown text area and images. */
 export function ruleForm(options: {
   title: string;
   initial?: RuleInput;
@@ -177,8 +177,9 @@ export function ruleForm(options: {
         hint: MARKDOWN_HINT,
       },
     ],
-    onSubmit: ({ values }) =>
-      options.onSubmit({ title: values.title, text: values.text }),
+    images: { initial: options.initial?.images },
+    onSubmit: ({ values, images }) =>
+      options.onSubmit({ title: values.title, text: values.text, images }),
   };
 }
 

@@ -144,6 +144,8 @@ const MIGRATIONS: string[][] = [
   ],
   // v10: starred words, listed above the other words of their part.
   ['ALTER TABLE words ADD COLUMN favorite_at INTEGER'],
+  // v11: images attached to rules ([{id, width, height}]; files in rule-images/).
+  ["ALTER TABLE rules ADD COLUMN images_json TEXT NOT NULL DEFAULT '[]'"],
 ];
 
 /**

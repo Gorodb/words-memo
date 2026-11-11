@@ -5,6 +5,7 @@ import { AuthModule } from './auth/auth.module.ts';
 import { typeOrmOptions } from './database/typeorm.options.ts';
 import { DictionariesModule } from './dictionaries/dictionaries.module.ts';
 import { EventsModule } from './events/events.module.ts';
+import { ImagesModule } from './images/images.module.ts';
 import { LibraryModule } from './library/library.module.ts';
 import { SharesModule } from './shares/shares.module.ts';
 import { SyncModule } from './sync/sync.module.ts';
@@ -29,6 +30,7 @@ class HealthController {
     EventsModule,
     SyncModule,
     SharesModule,
+    ImagesModule,
     DictionariesModule,
     LibraryModule,
   ],

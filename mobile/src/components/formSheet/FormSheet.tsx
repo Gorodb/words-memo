@@ -23,13 +23,17 @@ import {
   type BottomSheetScrollViewMethods,
 } from '@gorhom/bottom-sheet';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { CircleMinus, TriangleAlert } from 'lucide-react-native';
+import { CircleMinus, TriangleAlert, X } from 'lucide-react-native';
+import type { RuleImage } from '../../domain/types';
 import { useAppTheme } from '../../theme/ThemeProvider';
 import { useKeyboardHeight } from '../../utils/useKeyboardHeight';
 import { IconButton } from '../IconButton';
+import { ImageViewer } from '../images/ImageViewer';
+import { RuleImageThumb } from '../images/RuleImageThumb';
 import { SegmentedControl } from '../SegmentedControl';
 import { TextButton } from '../TextButton';
 import {
+  addImages,
   buildResult,
   canSubmit,
   initialValues,
@@ -37,6 +41,7 @@ import {
   type ExampleItem,
   type FormExamplesConfig,
   type FormField,
+  type FormImagesConfig,
   type FormResult,
   type FormSuggestion,
 } from './form';
@@ -46,6 +51,8 @@ export interface FormSheetOptions {
   fields: FormField[];
   /** Enables the "Add example" button and the removable example rows. */
   examples?: FormExamplesConfig;
+  /** Enables "+ Add image" and removable image thumbnails (rules). */
+  images?: FormImagesConfig;
   submitLabel?: string;
   /** Title of the alert shown when onSubmit throws. */
   errorTitle?: string;
@@ -102,6 +109,7 @@ const TOP_GAP = 24;
 const SUGGEST_DEBOUNCE_MS = 200;
 const CHECK_DEBOUNCE_MS = 300;
 const MAX_SUGGESTIONS = 6;
+const IMAGE_THUMB = 72;
 
 /** BottomSheetTextInput's ref type is the gesture-handler component; we only need focus(). */
 type Focusable = { focus: () => void };
@@ -145,6 +153,10 @@ export function FormSheet({ ref }: { ref: React.Ref<FormSheetHandle> }) {
   /** Bumped per field when its seed is replaced, to remount that input. */
   const [revisions, setRevisions] = useState<Record<string, number>>({});
   const [examples, setExamples] = useState<ExampleItem[]>([]);
+  const [images, setImages] = useState<RuleImage[]>([]);
+  /** Index of the attached image open in the viewer. */
+  const [viewing, setViewing] = useState<number | null>(null);
+  const [picking, setPicking] = useState(false);
   const [busy, setBusy] = useState(false);
   /** Changes on every open() so all inputs remount with fresh seeds. */
   const [formKey, setFormKey] = useState(0);
@@ -178,6 +190,9 @@ export function FormSheet({ ref }: { ref: React.Ref<FormSheetHandle> }) {
         newExample(e.text, e.translation),
       ),
     );
+    setImages(next.images?.initial ?? []);
+    setViewing(null);
+    setPicking(false);
     setBusy(false);
     setFocusedKey(null);
     setSuggestions(null);
@@ -299,7 +314,8 @@ export function FormSheet({ ref }: { ref: React.Ref<FormSheetHandle> }) {
     setTimeout(() => inputRefs.current[target]?.focus(), 50);
   };
 
-  const submitEnabled = !!options && !busy && canSubmit(fields, values);
+  const submitEnabled =
+    !!options && !busy && !picking && canSubmit(fields, values);
 
   const close = useCallback(() => sheetRef.current?.dismiss(), []);
 
@@ -310,7 +326,7 @@ export function FormSheet({ ref }: { ref: React.Ref<FormSheetHandle> }) {
     setBusy(true);
     try {
       const result = await options.onSubmit(
-        buildResult(options.fields, values, examples),
+        buildResult(options.fields, values, examples, images),
       );
       if (result !== false) {
         sheetRef.current?.dismiss();
@@ -323,7 +339,29 @@ export function FormSheet({ ref }: { ref: React.Ref<FormSheetHandle> }) {
     } finally {
       setBusy(false);
     }
-  }, [options, submitEnabled, values, examples]);
+  }, [options, submitEnabled, values, examples, images]);
+
+  const imagesConfig = options?.images;
+  const addImage = async () => {
+    if (!imagesConfig || picking) {
+      return;
+    }
+    setPicking(true);
+    try {
+      const picked = await imagesConfig.pick(imagesConfig.max - images.length);
+      setImages(prev => addImages(prev, picked, imagesConfig.max));
+      if (picked.length) {
+        setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 100);
+      }
+    } catch (e) {
+      Alert.alert(
+        'Could not add the image',
+        e instanceof Error ? e.message : String(e),
+      );
+    } finally {
+      setPicking(false);
+    }
+  };
 
   const addExample = () => {
     setExamples(prev => [...prev, newExample()]);
@@ -601,9 +639,47 @@ export function FormSheet({ ref }: { ref: React.Ref<FormSheetHandle> }) {
               </View>
             ))}
 
+          {imagesConfig && images.length > 0 ? (
+            <View style={styles.field}>
+              <Text style={[styles.label, { color: colors.textSecondary }]}>
+                Images
+              </Text>
+              <View style={styles.images}>
+                {images.map((image, index) => (
+                  <View key={image.id}>
+                    <RuleImageThumb
+                      image={image}
+                      size={IMAGE_THUMB}
+                      accessibilityLabel={`Open image ${index + 1}`}
+                      onPress={() => setViewing(index)}
+                    />
+                    <Pressable
+                      onPress={() =>
+                        setImages(prev => prev.filter(i => i.id !== image.id))
+                      }
+                      hitSlop={8}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Remove image ${index + 1}`}
+                      style={[styles.removeImage, { backgroundColor: colors.danger }]}
+                    >
+                      <X size={14} color="#FFFFFF" />
+                    </Pressable>
+                  </View>
+                ))}
+              </View>
+            </View>
+          ) : null}
+
           <View style={styles.addButtons}>
             {options?.examples ? (
               <TextButton title="+ Add example" onPress={addExample} />
+            ) : null}
+            {imagesConfig && images.length < imagesConfig.max ? (
+              <TextButton
+                title={picking ? 'Adding image…' : '+ Add image'}
+                onPress={addImage}
+                disabled={picking}
+              />
             ) : null}
             {fields
               .filter(field => field.addLabel && !revealed.has(field.key))
@@ -626,6 +702,11 @@ export function FormSheet({ ref }: { ref: React.Ref<FormSheetHandle> }) {
           />
         </View>
       </BottomSheetScrollView>
+      <ImageViewer
+        images={images}
+        index={viewing}
+        onClose={() => setViewing(null)}
+      />
     </BottomSheetModal>
   );
 }
@@ -677,6 +758,17 @@ const styles = StyleSheet.create({
   },
   examplePair: { flex: 1, gap: 6 },
   addButtons: { flexDirection: 'row', flexWrap: 'wrap', marginLeft: -12 },
+  images: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  removeImage: {
+    position: 'absolute',
+    top: -6,
+    right: -6,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   actions: {
     flexDirection: 'row',
     justifyContent: 'flex-end',

@@ -13,6 +13,7 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource, In, type EntityManager, type FindOptionsWhere } from 'typeorm';
 import { EventsService } from '../events/events.service.ts';
+import { RuleImage } from '../images/rule-image.entity.ts';
 import { User } from '../users/user.entity.ts';
 import {
   FolderEntity,
@@ -146,6 +147,17 @@ export class Writer extends Reader {
       await repository.upsert(
         part.map(record => toRow(table, record, this.userId, this.version)),
         { conflictPaths: ['userId', 'id'], skipUpdateIfNoValuesChanged: false },
+      );
+    }
+  }
+
+  /** Stores image bytes (backup import) in this transaction. Not a synced table. */
+  async putImages(images: Array<{ id: string; data: Buffer; mime: string }>): Promise<void> {
+    const repository = this.manager.getRepository(RuleImage);
+    for (const image of images) {
+      await repository.upsert(
+        { userId: this.userId, ...image },
+        { conflictPaths: ['userId', 'id'] },
       );
     }
   }

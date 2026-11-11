@@ -5,6 +5,7 @@
 import type {
   BackupFile,
   BackupFolder,
+  BackupImage,
   BackupRule,
   BackupSet,
   BackupWord,
@@ -86,13 +87,39 @@ function parseWord(v: unknown, where: string, now: number): BackupWord {
   };
 }
 
+/** Images per rule, as in the sync protocol. */
+export const MAX_RULE_IMAGES = 20;
+
+const size = (v: unknown) =>
+  typeof v === 'number' && Number.isSafeInteger(v) && v > 0 ? v : 0;
+
+function parseImage(v: unknown, where: string): BackupImage {
+  if (!isObject(v)) {
+    throw new BackupFormatError(`${where} is invalid.`);
+  }
+  const data = str(v.data, `${where} data`).replace(/\s+/g, '');
+  if (!data || !/^[A-Za-z0-9+/]+={0,2}$/.test(data)) {
+    throw new BackupFormatError(`${where} is not an image.`);
+  }
+  return { width: size(v.width), height: size(v.height), data };
+}
+
 function parseRule(v: unknown, where: string, now: number): BackupRule {
   if (!isObject(v)) {
     throw new BackupFormatError(`${where} is invalid.`);
   }
+  const images = list(v.images ?? [], `${where} images`);
+  if (images.length > MAX_RULE_IMAGES) {
+    throw new BackupFormatError(
+      `${where} has more than ${MAX_RULE_IMAGES} images.`,
+    );
+  }
   return {
     title: str(v.title ?? '', `${where} title`).trim(),
     text: str(v.text, `${where} text`).trim(),
+    images: images.map((image, i) =>
+      parseImage(image, `${where}, image ${i + 1}`),
+    ),
     createdAt: time(v.createdAt, now),
     updatedAt: time(v.updatedAt, now),
   };

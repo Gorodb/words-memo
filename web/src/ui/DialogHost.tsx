@@ -7,9 +7,12 @@ import {
   type MenuAnchor,
   type MenuOptions,
   type ReaderOptions,
+  showImageViewer,
 } from './dialogs';
 import { FormDialog } from './FormDialog';
+import { ImageViewer } from './ImageViewer';
 import { Markdown } from './Markdown';
+import { ImageGrid } from './RuleImages';
 import { Sheet } from './Sheet';
 
 /** Renders the open dialogs, the newest on top. Mount once in the app. */
@@ -28,6 +31,8 @@ export function DialogHost() {
             return <FormDialog key={dialog.id} options={dialog.options} onClose={close} />;
           case 'reader':
             return <ReaderDialog key={dialog.id} options={dialog.options} close={close} />;
+          case 'images':
+            return <ImageViewer key={dialog.id} options={dialog.options} close={close} />;
         }
       })}
     </>
@@ -249,8 +254,14 @@ function ReaderDialog({ options, close }: { options: ReaderOptions; close: () =>
         </Button>
       }
     >
-      <div className="pt-2">
+      <div className="flex flex-col gap-4 pt-2">
         <Markdown text={options.text} />
+        {options.images?.length ? (
+          <ImageGrid
+            images={options.images}
+            onOpen={index => showImageViewer({ images: options.images ?? [], index })}
+          />
+        ) : null}
       </div>
     </Sheet>
   );

@@ -16,6 +16,7 @@ import { findLanguageByName } from './languages.ts';
 import { normalizeTerm } from './term.ts';
 import type {
   BackupFile,
+  BackupImage,
   Example,
   ID,
   Language,
@@ -75,6 +76,8 @@ export interface ImportPlan {
     languageCode: LanguageCode;
     title: string;
     text: string;
+    /** New ids: the image files are written under them. */
+    images: Array<BackupImage & { id: ID }>;
     createdAt: Timestamp;
     updatedAt: Timestamp;
   }>;
@@ -233,6 +236,7 @@ export function planImport(
           languageCode: language.code,
           title: rule.title,
           text: rule.text,
+          images: rule.images.map(image => ({ ...image, id: createId() })),
           createdAt: rule.createdAt,
           updatedAt: rule.updatedAt,
         });

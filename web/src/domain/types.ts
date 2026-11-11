@@ -94,8 +94,21 @@ export interface Rule {
   title: string;
   /** Markdown. */
   text: string;
+  /** Attached images, in display order. */
+  images: RuleImage[];
   createdAt: Timestamp;
   updatedAt: Timestamp;
+}
+
+/**
+ * An image attached to a rule. The server keeps the file (`/images/:id`);
+ * the website loads it from there.
+ */
+export interface RuleImage {
+  id: ID;
+  /** Pixels; 0 when unknown. */
+  width: number;
+  height: number;
 }
 
 export type ThemeMode = 'system' | 'light' | 'dark';
@@ -111,13 +124,28 @@ export type BackupWord = Pick<
   | 'updatedAt'
 >;
 
-/** Editable part of a Rule (what the rule form produces). */
-export type RuleInput = Pick<Rule, 'title' | 'text'>;
+/**
+ * Editable part of a Rule (what the rule form produces). Without `images`,
+ * an update keeps the current ones.
+ */
+export type RuleInput = Pick<Rule, 'title' | 'text'> &
+  Partial<Pick<Rule, 'images'>>;
+
+/** A rule image inside a backup file: the bytes travel with it. */
+export interface BackupImage {
+  width: number;
+  height: number;
+  /** Base64 of the JPEG file (at most Full HD). */
+  data: string;
+}
 
 export type BackupRule = Pick<
   Rule,
   'title' | 'text' | 'createdAt' | 'updatedAt'
->;
+> & {
+  /** Missing in files from older app versions. */
+  images: BackupImage[];
+};
 
 export type BackupSet = Pick<WordSet, 'name' | 'createdAt' | 'updatedAt'> & {
   words: BackupWord[];

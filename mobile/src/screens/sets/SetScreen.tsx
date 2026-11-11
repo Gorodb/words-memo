@@ -547,7 +547,11 @@ export function SetScreen({ navigation, route }: Props) {
               rule={item}
               number={index + 1}
               onOpen={() =>
-                reader.open({ title: ruleTitle(item), text: item.text })
+                reader.open({
+                  title: ruleTitle(item),
+                  text: item.text,
+                  images: item.images,
+                })
               }
               onEdit={() => openRuleForm(item)}
               onDelete={() => confirmDeleteRule(item)}

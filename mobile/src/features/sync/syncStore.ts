@@ -17,6 +17,7 @@ import { applyRemoteChanges, collectChanges } from '../../db/repositories/sync';
 import { useSettingsStore } from '../../store/settingsStore';
 import { api, ApiError, AUTH_ERRORS, NetworkError, type Session } from './api';
 import { setLiveSession } from './liveUpdates';
+import { cleanUpImageFiles, syncRuleImages } from '../images/imageSync';
 
 /**
  * Optional account sync. The phone's database stays the only place the app
@@ -143,6 +144,8 @@ async function syncOnce(): Promise<void> {
   writeSetting(KEYS.cursor, String(response.cursor));
   writeSetting(KEYS.lastSyncedAt, String(now));
   useSyncStore.setState({ status: 'idle', lastSyncedAt: now, message: null });
+  // Image files follow the rows that list them; a failure waits for the next sync.
+  syncRuleImages(sessionToken).catch(() => {});
 }
 
 /** Live update: pull when the account moved past what this phone has. */
@@ -303,4 +306,5 @@ export function startSync(): void {
   });
   setLiveSession(token, onRemoteVersion);
   schedule(0);
+  cleanUpImageFiles();
 }

@@ -72,12 +72,24 @@ export interface WordRecord {
   updatedAt: number;
 }
 
+/**
+ * An image attached to a rule. The bytes are uploaded separately
+ * (`PUT /images/:id`) and read with `GET /images/:id`.
+ */
+export interface RuleImageRecord {
+  id: string;
+  width: number;
+  height: number;
+}
+
 export interface RuleRecord {
   id: string;
   setId: string;
   languageCode: string;
   title: string;
   text: string;
+  /** In display order. Missing from older app versions: none. */
+  images: RuleImageRecord[];
   createdAt: number;
   updatedAt: number;
 }
@@ -153,13 +165,18 @@ export class SyncFormatError extends Error {}
 const MAX_ID = 100;
 const MAX_NAME = 500;
 const MAX_TEXT = 200_000;
+/** Images per rule. */
+export const MAX_RULE_IMAGES = 20;
+/** Image ids are app ids: letters, digits, `-` and `_`. */
+export const IMAGE_ID = /^[A-Za-z0-9_-]{1,100}$/;
 
 type Field =
   | { kind: 'id' }
   | { kind: 'string'; max: number }
   | { kind: 'number' }
   | { kind: 'nullableNumber' }
-  | { kind: 'examples' };
+  | { kind: 'examples' }
+  | { kind: 'images' };
 
 const id: Field = { kind: 'id' };
 const name: Field = { kind: 'string', max: MAX_NAME };
@@ -210,6 +227,7 @@ export const RECORD_FIELDS: { [T in SyncTable]: Record<string, Field> } = {
     languageCode: id,
     title: text,
     text,
+    images: { kind: 'images' },
     createdAt: num,
     updatedAt: num,
   },
@@ -258,7 +276,37 @@ function checkField(field: Field, value: unknown, path: string): unknown {
           ),
         };
       });
+    case 'images':
+      return parseRuleImages(value, path);
   }
+}
+
+/** A rule's image list; missing = none. Throws SyncFormatError. */
+export function parseRuleImages(value: unknown, path: string): RuleImageRecord[] {
+  if (value === undefined || value === null) {
+    return [];
+  }
+  if (!Array.isArray(value) || value.length > MAX_RULE_IMAGES) {
+    throw new SyncFormatError(
+      `${path}: expected a list of at most ${MAX_RULE_IMAGES} images`,
+    );
+  }
+  return value.map((image, i) => {
+    if (!isObject(image) || typeof image.id !== 'string' || !IMAGE_ID.test(image.id)) {
+      throw new SyncFormatError(`${path}[${i}]: expected an image with an id`);
+    }
+    const size = (v: unknown, name: string) => {
+      if (typeof v !== 'number' || !Number.isSafeInteger(v) || v < 0) {
+        throw new SyncFormatError(`${path}[${i}].${name}: expected a size`);
+      }
+      return v;
+    };
+    return {
+      id: image.id,
+      width: size(image.width, 'width'),
+      height: size(image.height, 'height'),
+    };
+  });
 }
 
 /** Copies only the known fields, so unknown ones never reach the DB. */

@@ -6,7 +6,9 @@
  */
 import { useSyncExternalStore } from 'react';
 import { apiErrorText } from '../api/api';
+import type { RuleImage } from '../domain/types';
 import type { FormChoice, FormOptions } from './FormDialog';
+import type { ImageViewerOptions } from './ImageViewer';
 
 export interface AlertButton {
   text: string;
@@ -45,13 +47,16 @@ export interface MenuOptions {
 export interface ReaderOptions {
   title: string;
   text: string;
+  /** A rule's images, shown below the text. */
+  images?: RuleImage[];
 }
 
 export type Dialog =
   | { id: number; kind: 'alert'; options: AlertOptions }
   | { id: number; kind: 'menu'; options: MenuOptions }
   | { id: number; kind: 'form'; options: FormOptions | FormChoice }
-  | { id: number; kind: 'reader'; options: ReaderOptions };
+  | { id: number; kind: 'reader'; options: ReaderOptions }
+  | { id: number; kind: 'images'; options: ImageViewerOptions };
 
 type NewDialog = Dialog extends infer D
   ? D extends Dialog
@@ -167,6 +172,11 @@ export function showForm(options: FormOptions | FormChoice): void {
 /** Long Markdown text, read only (word descriptions, rules). */
 export function showReader(options: ReaderOptions): void {
   push({ kind: 'reader', options });
+}
+
+/** Full-screen image viewer, e.g. a rule's images from its reader. */
+export function showImageViewer(options: ImageViewerOptions): void {
+  push({ kind: 'images', options });
 }
 
 /** Readable text of an error (the server's message for failed requests). */

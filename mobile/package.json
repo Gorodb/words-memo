@@ -22,6 +22,7 @@
     "android:release": "node scripts/android-release.ts"
   },
   "dependencies": {
+    "@bam.tech/react-native-image-resizer": "^3.0.11",
     "@dr.pogodin/react-native-fs": "^2.40.4",
     "@gorhom/bottom-sheet": "^5.2.14",
     "@mhpdev/react-native-speech": "^1.4.4",
@@ -37,6 +38,7 @@
     "react-native": "0.88.0",
     "react-native-bootsplash": "^7.3.4",
     "react-native-gesture-handler": "^2.33.1",
+    "react-native-image-picker": "^8.3.0",
     "react-native-reanimated": "^4.7.1",
     "react-native-reorderable-list": "^0.18.2",
     "react-native-safe-area-context": "^5.5.2",

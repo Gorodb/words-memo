@@ -4,17 +4,18 @@
  * same orderings, limits and cascades. Writes go through LibraryStore, so
  * phones receive them with their next sync.
  */
-import { ConflictException, Injectable } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable } from '@nestjs/common';
 import { DictionariesService } from '../dictionaries/dictionaries.service.ts';
 import { findSimilar, similarWarning, wordKey } from '../dictionaries/similarWords.ts';
 import type {
   FolderRecord,
   LanguageRecord,
+  RuleImageRecord,
   RuleRecord,
   SetRecord,
   WordRecord,
 } from '../sync/protocol.ts';
-import { recordKey } from '../sync/protocol.ts';
+import { parseRuleImages, recordKey, SyncFormatError } from '../sync/protocol.ts';
 import {
   BUNDLED_LANGUAGES,
   cleanExamples,
@@ -539,7 +540,8 @@ export class LibraryService {
     });
   }
 
-  createRule(userId: string, setId: string, input: { title: string; text: string }): Promise<RuleRecord> {
+  createRule(userId: string, setId: string, input: RuleInput): Promise<RuleRecord> {
+    const images = ruleImages(input.images) ?? [];
     return this.store.write(userId, async w => {
       const set = await w.get('sets', setId);
       const now = Date.now();
@@ -549,6 +551,7 @@ export class LibraryService {
         languageCode: set.languageCode,
         title: input.title.trim(),
         text: input.text.trim(),
+        images,
         createdAt: now,
         updatedAt: now,
       };
@@ -557,12 +560,15 @@ export class LibraryService {
     });
   }
 
-  updateRule(userId: string, id: string, input: { title: string; text: string }): Promise<RuleRecord> {
+  updateRule(userId: string, id: string, input: RuleInput): Promise<RuleRecord> {
+    const images = ruleImages(input.images);
     return this.store.write(userId, async w => {
+      const current = await w.get('rules', id);
       const rule = {
-        ...(await w.get('rules', id)),
+        ...current,
         title: input.title.trim(),
         text: input.text.trim(),
+        images: images ?? current.images,
         updatedAt: Date.now(),
       };
       await w.put('rules', rule);
@@ -588,5 +594,27 @@ export class LibraryService {
 
   view<R>(userId: string, work: (reader: Reader) => Promise<R>): Promise<R> {
     return this.store.read(userId, work);
+  }
+}
+
+/** Title and text of a rule; `images` as sent (checked by ruleImages). */
+export interface RuleInput {
+  title: string;
+  text: string;
+  images?: unknown;
+}
+
+/** The rule's image list from a request, or undefined to keep the current one. 400 on a bad list. */
+function ruleImages(value: unknown): RuleImageRecord[] | undefined {
+  if (value === undefined) {
+    return undefined;
+  }
+  try {
+    return parseRuleImages(value, 'images');
+  } catch (e) {
+    if (e instanceof SyncFormatError) {
+      throw new BadRequestException({ code: 'BAD_REQUEST', message: e.message });
+    }
+    throw e;
   }
 }

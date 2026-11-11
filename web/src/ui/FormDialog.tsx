@@ -1,11 +1,12 @@
 /**
  * The one form dialog for every create and edit form (web counterpart of the
  * phone's FormSheet): fields with required / hint / check, optional example
- * pairs, fields hidden behind "+ Add …", and a Word | Rule switch between
- * whole forms. Build options with the presets in `forms.ts`.
+ * pairs, fields hidden behind "+ Add …", image attachments, and a Word | Rule
+ * switch between whole forms. Build options with the presets in `forms.ts`.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Plus, Trash2 } from 'lucide-react';
+import { ImagePlus, Plus, Trash2 } from 'lucide-react';
+import { MAX_RULE_IMAGES } from '../domain/rules';
 import { Button, IconButton } from './Button';
 import {
   buildResult,
@@ -15,10 +16,12 @@ import {
   type ExampleItem,
   type FormExamplesConfig,
   type FormField,
+  type FormImagesConfig,
   type FormResult,
   type FormSuggestion,
 } from './form';
 import { errorText } from './dialogs';
+import { ImageAttachments, useImageAttachments } from './ImageAttachments';
 import { SegmentedControl } from './SegmentedControl';
 import { Sheet } from './Sheet';
 
@@ -27,6 +30,8 @@ export interface FormOptions {
   fields: FormField[];
   /** Turns on "+ Add example" and example + translation rows. */
   examples?: FormExamplesConfig;
+  /** Turns on "+ Add image" (also drop and paste) and image thumbnails. */
+  images?: FormImagesConfig;
   submitLabel?: string;
   /** Shown above an error thrown by onSubmit. */
   errorTitle?: string;
@@ -96,6 +101,7 @@ function FormBody({
   const [error, setError] = useState<string | null>(null);
   const warnings = useFieldChecks(fields, values);
   const formRef = useRef<HTMLFormElement>(null);
+  const attachments = useImageAttachments(options.images?.initial);
 
   useEffect(() => {
     formRef.current
@@ -107,7 +113,7 @@ function FormBody({
   const main = visible.filter(f => !f.addLabel);
   const extras = visible.filter(f => f.addLabel);
   const hidden = fields.filter(f => f.addLabel && !revealed.includes(f.key));
-  const ready = canSubmit(fields, values) && !busy;
+  const ready = canSubmit(fields, values) && !busy && attachments.settled;
 
   const submit = async () => {
     if (!ready) {
@@ -116,7 +122,9 @@ function FormBody({
     setBusy(true);
     setError(null);
     try {
-      const result = await options.onSubmit(buildResult(fields, values, examples));
+      const result = await options.onSubmit(
+        buildResult(fields, values, examples, attachments.images),
+      );
       if (result !== false) {
         onClose();
         return;
@@ -143,11 +151,14 @@ function FormBody({
   return (
     <form
       ref={formRef}
-      className="flex flex-col gap-4 pt-2"
+      className={`flex flex-col gap-4 pt-2 ${
+        attachments.dragging ? 'rounded-xl outline-2 outline-offset-4 outline-primary outline-dashed' : ''
+      }`}
       onSubmit={e => {
         e.preventDefault();
         void submit();
       }}
+      {...(options.images ? attachments.dropHandlers : {})}
     >
       {main.map(fieldView)}
       {options.examples && examples.length > 0 ? (
@@ -202,7 +213,23 @@ function FormBody({
         </div>
       ) : null}
       {extras.map(fieldView)}
-      {options.examples || hidden.length > 0 ? (
+      {options.images ? (
+        <ImageAttachments attachments={attachments} />
+      ) : null}
+      {options.images ? (
+        <input
+          ref={attachments.fileInput}
+          type="file"
+          accept="image/*"
+          multiple
+          hidden
+          onChange={e => {
+            attachments.add([...(e.target.files ?? [])]);
+            e.target.value = ''; // picking the same file again still fires
+          }}
+        />
+      ) : null}
+      {options.examples || hidden.length > 0 || options.images ? (
         <div className="flex flex-wrap gap-2">
           {options.examples ? (
             <Button
@@ -217,6 +244,17 @@ function FormBody({
               }
             >
               Add example
+            </Button>
+          ) : null}
+          {options.images && attachments.items.length < MAX_RULE_IMAGES ? (
+            <Button
+              variant="ghost"
+              icon={ImagePlus}
+              className="px-2"
+              title="Add images (or drop or paste them here)"
+              onClick={() => attachments.fileInput.current?.click()}
+            >
+              Add image
             </Button>
           ) : null}
           {hidden.map(f => (

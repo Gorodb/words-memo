@@ -15,6 +15,8 @@ import {
 } from '@gorhom/bottom-sheet';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppTheme } from '../theme/ThemeProvider';
+import type { RuleImage } from '../domain/types';
+import { RuleImageGrid } from './images/RuleImageGrid';
 import { Markdown } from './Markdown';
 import { TextButton } from './TextButton';
 
@@ -22,6 +24,8 @@ export interface MarkdownSheetOptions {
   title: string;
   /** Markdown. */
   text: string;
+  /** Shown below the text; tap one to zoom (rules). */
+  images?: RuleImage[];
 }
 
 export interface MarkdownSheetHandle {
@@ -39,7 +43,7 @@ const renderBackdrop = (props: BottomSheetBackdropProps) => (
 
 /**
  * Read-only bottom sheet with a title and rendered Markdown (word
- * descriptions, rules). Close stays pinned at the bottom while long text scrolls.
+ * descriptions, rules), plus a rule's images. Close stays pinned at the bottom while long text scrolls.
  */
 export function MarkdownSheet({
   ref,
@@ -104,6 +108,7 @@ export function MarkdownSheet({
           {options?.title}
         </Text>
         {options ? <Markdown text={options.text} /> : null}
+        {options?.images ? <RuleImageGrid images={options.images} /> : null}
       </BottomSheetScrollView>
     </BottomSheetModal>
   );

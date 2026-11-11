@@ -35,7 +35,7 @@ function errorMessage(body: unknown, status: number): string {
 async function request<T>(
   path: string,
   options: {
-    method?: 'GET' | 'POST';
+    method?: 'GET' | 'POST' | 'PUT';
     body?: unknown;
     token?: string;
     timeoutMs?: number;
@@ -106,7 +106,27 @@ export const api = {
   /** Uses the code up (one import per code). SHARE_NOT_FOUND. */
   redeemShare: (code: string) =>
     request<ShareContent>(`/shares/${code}/redeem`),
+  /** Which rule images the server doesn't have yet. */
+  missingImages: (token: string, ids: string[]) =>
+    request<{ missing: string[] }>('/images/missing', { body: { ids }, token }),
+  /** Throws ApiError with code BAD_IMAGE. */
+  uploadImage: (token: string, id: string, data: string) =>
+    request<null>(`/images/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      body: { data },
+      token,
+      timeoutMs: 120_000,
+    }),
 };
+
+/** `GET` it with `imageHeaders(token)` to download a rule image. */
+export const imageUrl = (id: string) =>
+  `${SYNC_API_URL}/images/${encodeURIComponent(id)}`;
+
+export const imageHeaders = (token: string) => ({
+  Authorization: `Bearer ${token}`,
+  'X-Client-Id': CLIENT_ID,
+});
 
 /** A set shared by code (see backend/src/shares). */
 export interface ShareCreated {

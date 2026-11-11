@@ -14,7 +14,12 @@ import {
   createLanguage,
   deleteLanguage,
 } from '../src/db/repositories/languages';
-import { createRule } from '../src/db/repositories/rules';
+import {
+  createRule,
+  listRuleImageIds,
+  listRules,
+  updateRule,
+} from '../src/db/repositories/rules';
 import { createSet, deleteSet, setInFolder } from '../src/db/repositories/sets';
 import {
   applyRemoteChanges,
@@ -29,6 +34,7 @@ import {
 import {
   emptyChanges,
   type SyncChanges,
+  type RuleRecord,
   type WordRecord,
 } from '../src/features/sync/protocol';
 
@@ -214,6 +220,7 @@ describe('applyRemoteChanges', () => {
         languageCode: 'de',
         title: 'Perfekt',
         text: 'haben / sein',
+        images: [{ id: 'img1', width: 4, height: 3 }],
         createdAt: 1,
         updatedAt: 1,
       },
@@ -229,6 +236,9 @@ describe('applyRemoteChanges', () => {
     const count = (sql: string) => db.executeSync(sql).rows.length;
     expect(count('SELECT 1 FROM folder_sets')).toBe(1);
     expect(count('SELECT 1 FROM rules')).toBe(1);
+    expect((await listRules('remote-s'))[0].images).toEqual([
+      { id: 'img1', width: 4, height: 3 },
+    ]);
     expect(count("SELECT 1 FROM languages WHERE code = 'x-r'")).toBe(1);
     expect(queue()).toEqual([]);
     expect(notified).toHaveLength(1);
@@ -377,5 +387,38 @@ describe('starred words', () => {
     const [word] = await listWords('remote-s');
     expect(word.translation).toBe('new');
     expect(word.favoriteAt).toBe(7);
+  });
+
+  test('rule images sync; a server without the field keeps the local ones', async () => {
+    const set = await createSet('de', 'Images');
+    const rule = await createRule(set.id, {
+      title: 'T',
+      text: 'x',
+      images: [{ id: 'a1', width: 10, height: 5 }],
+    });
+    const mine = (await collectChanges(true)).changes.rules.upserts.find(
+      r => r.id === rule.id,
+    )!;
+    expect(mine.images).toEqual([
+      { id: 'a1', width: 10, height: 5 },
+    ]);
+
+    // Without images, an update keeps them.
+    await updateRule(rule.id, { title: 'T2', text: 'y' });
+    expect((await listRules(set.id))[0].images).toHaveLength(1);
+    expect(await listRuleImageIds()).toContain('a1');
+
+    const old: Partial<RuleRecord> = { ...mine, text: 'from old server' };
+    delete old.images;
+    const update = emptyChanges();
+    update.rules.upserts = [old as RuleRecord];
+    applyRemoteChanges(update, Number.MAX_SAFE_INTEGER);
+    const [kept] = await listRules(set.id);
+    expect(kept.text).toBe('from old server');
+    expect(kept.images).toEqual([{ id: 'a1', width: 10, height: 5 }]);
+
+    update.rules.upserts = [{ ...mine, images: [] }];
+    applyRemoteChanges(update, Number.MAX_SAFE_INTEGER);
+    expect((await listRules(set.id))[0].images).toEqual([]);
   });
 });

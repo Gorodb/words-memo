@@ -8,6 +8,7 @@ import {
 } from '../../features/sync/protocol';
 import { notifyChanged } from '../changes';
 import { getDb } from '../database';
+import { parseRuleImages } from './rules';
 import { parseExamples } from './words';
 
 /**
@@ -188,16 +189,19 @@ const TABLES: { [T in SyncTable]: TableSql<T> } = {
       languageCode: r.language_code as string,
       title: (r.title as string | null) ?? '',
       text: r.text as string,
+      images: parseRuleImages(r.images_json),
       createdAt: num(r.created_at),
       updatedAt: num(r.updated_at),
     }),
     upsert: r => [
-      `INSERT INTO rules (id, set_id, language_code, title, text, created_at, updated_at)
-       SELECT ?, ?, ?, ?, ?, ?, ?
+      `INSERT INTO rules (id, set_id, language_code, title, text, images_json, created_at, updated_at)
+       SELECT ?, ?, ?, ?, ?, ?, ?, ?
        WHERE EXISTS (SELECT 1 FROM sets WHERE id = ?)
        ON CONFLICT (id) DO UPDATE SET set_id = excluded.set_id,
          language_code = excluded.language_code, title = excluded.title,
-         text = excluded.text, created_at = excluded.created_at,
+         text = excluded.text,
+         images_json = CASE WHEN ? THEN excluded.images_json ELSE images_json END,
+         created_at = excluded.created_at,
          updated_at = excluded.updated_at`,
       [
         r.id,
@@ -205,9 +209,12 @@ const TABLES: { [T in SyncTable]: TableSql<T> } = {
         r.languageCode,
         r.title,
         r.text,
+        JSON.stringify(r.images ?? []),
         r.createdAt,
         r.updatedAt,
         r.setId,
+        // A server older than images doesn't send them: keep the local ones.
+        r.images === undefined ? 0 : 1,
       ],
     ],
     remove: id => ['DELETE FROM rules WHERE id = ?', [id]],

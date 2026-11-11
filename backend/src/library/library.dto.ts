@@ -138,4 +138,12 @@ export class RuleDto {
   @IsNotEmpty({ message: 'Enter the rule' })
   @MaxLength(MAX_TEXT)
   text: string;
+
+  /**
+   * `[{id, width, height}]` of images uploaded with `PUT /images/:id`;
+   * checked by parseRuleImages. Missing: an update keeps the current ones.
+   */
+  @IsOptional()
+  @IsArray()
+  images?: unknown[];
 }

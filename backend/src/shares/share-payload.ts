@@ -4,7 +4,8 @@
  * exportedAt, languages: [{code, name?, folders, sets}]}`. The app validates
  * it fully when it imports; the server only checks the outline and the size.
  */
-export const MAX_SHARE_BYTES = 5 * 1024 * 1024;
+/** Rule images travel inside the file (base64), hence the room. */
+export const MAX_SHARE_BYTES = 40 * 1024 * 1024;
 
 export class SharePayloadError extends Error {}
 

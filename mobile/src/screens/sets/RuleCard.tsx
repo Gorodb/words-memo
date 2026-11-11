@@ -1,5 +1,6 @@
 import React, { useRef } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Image as ImageIcon } from 'lucide-react-native';
 import ReanimatedSwipeable, {
   type SwipeableMethods,
 } from 'react-native-gesture-handler/ReanimatedSwipeable';
@@ -83,17 +84,32 @@ export function RuleCard({
         <Text style={[styles.title, { color: colors.text }]}>
           {ruleTitle(rule)}
         </Text>
-        <Pressable
-          onPress={onOpen}
-          hitSlop={8}
-          accessibilityRole="button"
-          accessibilityLabel={`More about ${ruleTitle(rule)}`}
-          style={({ pressed }) => [styles.more, pressed && styles.pressed]}
-        >
-          <Text style={[styles.moreText, { color: colors.primary }]}>
-            More…
-          </Text>
-        </Pressable>
+        <View style={styles.footer}>
+          <Pressable
+            onPress={onOpen}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel={`More about ${ruleTitle(rule)}`}
+            style={({ pressed }) => [styles.more, pressed && styles.pressed]}
+          >
+            <Text style={[styles.moreText, { color: colors.primary }]}>
+              More…
+            </Text>
+          </Pressable>
+          {rule.images.length > 0 ? (
+            <View
+              style={styles.imageCount}
+              accessibilityLabel={`${rule.images.length} ${
+                rule.images.length === 1 ? 'image' : 'images'
+              }`}
+            >
+              <ImageIcon size={14} color={colors.textSecondary} />
+              <Text style={[styles.imageCountText, { color: colors.textSecondary }]}>
+                {rule.images.length}
+              </Text>
+            </View>
+          ) : null}
+        </View>
       </Pressable>
     </ReanimatedSwipeable>
   );
@@ -109,7 +125,15 @@ const styles = StyleSheet.create({
   },
   content: { paddingHorizontal: 16, paddingVertical: 12 },
   title: { fontSize: 16, fontWeight: '500' },
-  more: { alignSelf: 'flex-start', marginTop: 6 },
+  footer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 6,
+  },
+  more: { alignSelf: 'flex-start' },
+  imageCount: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  imageCountText: { fontSize: 13 },
   moreText: { fontSize: 13, fontWeight: '600' },
   pressed: { opacity: 0.5 },
   actions: { flexDirection: 'row' },

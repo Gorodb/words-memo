@@ -1,5 +1,5 @@
 import { Column, Entity } from 'typeorm';
-import type { ExampleRecord } from '../protocol.ts';
+import type { ExampleRecord, RuleImageRecord } from '../protocol.ts';
 import { SyncedEntity, ms } from './synced.entity.ts';
 
 /**
@@ -126,6 +126,10 @@ export class RuleEntity extends SyncedEntity {
   /** Markdown. */
   @Column({ type: 'text' })
   text: string;
+
+  /** Attached images (their bytes are in `rule_images`). */
+  @Column({ type: 'jsonb', default: () => "'[]'" })
+  images: RuleImageRecord[];
 
   @Column(ms('created_at'))
   createdAt: number;

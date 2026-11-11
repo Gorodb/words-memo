@@ -596,6 +596,56 @@ describe('backup round trip', () => {
     expect(await listRules(restored.id)).toHaveLength(2);
   });
 
+  test('rule images travel as bytes and come back under new ids', async () => {
+    // A tiny in-memory file system behind the RNFS mock.
+    const files = new Map<string, string>();
+    const fs = jest.requireMock('@dr.pogodin/react-native-fs');
+    fs.exists.mockImplementation((p: string) => Promise.resolve(files.has(p)));
+    fs.readFile.mockImplementation((p: string) =>
+      Promise.resolve(files.get(p) ?? ''),
+    );
+    fs.writeFile.mockImplementation((p: string, data: string) => {
+      files.set(p, data);
+      return Promise.resolve();
+    });
+    try {
+      files.set('/documents/rule-images/img-a', 'AAEC');
+      const set = await createSet('de', 'Images set');
+      await createRule(set.id, {
+        title: 'Table',
+        text: 'see the photo',
+        images: [
+          { id: 'img-a', width: 8, height: 6 },
+          // Not downloaded on this phone: left out of the file.
+          { id: 'img-missing', width: 1, height: 1 },
+        ],
+      });
+      const file = parseBackup(JSON.stringify(await exportSets([set.id])));
+      expect(file.languages[0].sets[0].rules[0].images).toEqual([
+        { width: 8, height: 6, data: 'AAEC' },
+      ]);
+
+      await deleteSet(set.id);
+      await applyImportPlan(
+        planImport(file, loadExisting, BUNDLED_LANGUAGES, createId),
+      );
+      const restored = (await listSets('de')).find(
+        s => s.name === 'Images set',
+      )!;
+      const [rule] = await listRules(restored.id);
+      expect(rule.images).toHaveLength(1);
+      expect(rule.images[0]).toMatchObject({ width: 8, height: 6 });
+      expect(rule.images[0].id).not.toBe('img-a');
+      expect(files.get(`/documents/rule-images/${rule.images[0].id}`)).toBe(
+        'AAEC',
+      );
+    } finally {
+      fs.exists.mockImplementation(() => Promise.resolve(false));
+      fs.readFile.mockImplementation(() => Promise.resolve(''));
+      fs.writeFile.mockImplementation(() => Promise.resolve());
+    }
+  });
+
   test('full export keeps folders in order with their set names', async () => {
     const lang = 'en';
     const f = await createFolder(lang, 'Full folder');

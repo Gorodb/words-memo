@@ -69,12 +69,24 @@ export interface WordRecord {
   updatedAt: number;
 }
 
+/** An image of a rule; its bytes go through `/images/:id`, not /sync. */
+export interface RuleImageRecord {
+  id: string;
+  width: number;
+  height: number;
+}
+
 export interface RuleRecord {
   id: string;
   setId: string;
   languageCode: string;
   title: string;
   text: string;
+  /**
+   * In display order.
+   * Missing (undefined) from a server older than this field: keep the local ones.
+   */
+  images: RuleImageRecord[];
   createdAt: number;
   updatedAt: number;
 }

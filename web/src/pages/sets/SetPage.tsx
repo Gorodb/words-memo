@@ -3,6 +3,7 @@ import { Navigate, useNavigate, useParams } from 'react-router';
 import {
   CircleEllipsis,
   EllipsisVertical,
+  Image as ImageIcon,
   GalleryHorizontalEnd,
   GraduationCap,
   ListChecks,
@@ -479,7 +480,9 @@ export function SetPage() {
                 key={rule.id}
                 rule={rule}
                 number={i + 1}
-                onOpen={() => showReader({ title: ruleTitle(rule), text: rule.text })}
+                onOpen={() =>
+                  showReader({ title: ruleTitle(rule), text: rule.text, images: rule.images })
+                }
                 onMenu={() => ruleMenu(rule)}
               />
             ))}
@@ -568,6 +571,15 @@ function RuleCard({
           <span className="mt-1 inline-flex items-center gap-1 text-sm text-primary">
             <ScrollText size={14} />
             More…
+            {rule.images?.length ? (
+              <span
+                className="ml-2 inline-flex items-center gap-1 text-muted"
+                title={plural(rule.images.length, 'image')}
+              >
+                <ImageIcon size={14} />
+                {rule.images.length}
+              </span>
+            ) : null}
           </span>
         </span>
       </button>
