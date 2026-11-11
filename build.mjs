@@ -1,18 +1,16 @@
 #!/usr/bin/env node
 /**
- * Builds the projects one by one: backend (backend/dist), web (web/dist) and
- * mobile (release APKs in mobile/dist). Stops at the first failure.
- *
- * Backend and web are then packed for upload into backend.zip and web.zip in
- * the repo root (gitignored), with the files their README's deploy steps
- * list. Extract them in the cPanel application root.
+ * Builds backend (backend/dist) and web (web/dist) one by one, then packs
+ * each for upload into backend.zip and web.zip in the repo root (gitignored),
+ * with the files their README's deploy steps list. Extract them in the cPanel
+ * application root. Stops at the first failure. The Android app is built by
+ * android.mjs.
  *
  * Run from anywhere, on Windows or macOS:
- *   node build.mjs                  # all three
- *   node build.mjs backend web      # only these, in the given order
+ *   node build.mjs              # both
+ *   node build.mjs web          # only this one
  *
  * Installs a project's dependencies first when its node_modules is missing.
- * The mobile build is Android only (iOS needs an Xcode archive).
  */
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -35,7 +33,6 @@ const PROJECTS = {
     // web/README.md → Upload: the server has no dependencies.
     deploy: { zip: 'web.zip', files: ['dist', 'server.cjs', 'package.json'] },
   },
-  mobile: { dir: 'mobile', script: 'android:release', output: 'mobile/dist' },
 };
 
 /** Build leftovers that the server doesn't need. */
@@ -111,13 +108,12 @@ for (const name of selected) {
     console.error(`\n${name}: build failed.`);
     process.exit(1);
   }
-  if (deploy && !pack(cwd, deploy)) {
+  if (!pack(cwd, deploy)) {
     console.error(`\n${name}: could not create ${deploy.zip}.`);
     process.exit(1);
   }
   const seconds = ((Date.now() - started) / 1000).toFixed(0);
-  const archive = deploy ? ` → ${deploy.zip}` : '';
-  done.push(`  ${name.padEnd(8)} ${output}${archive}  (${seconds} s)`);
+  done.push(`  ${name.padEnd(8)} ${output} → ${deploy.zip}  (${seconds} s)`);
 }
 
 console.log(`\nBuilt:\n${done.join('\n')}`);
