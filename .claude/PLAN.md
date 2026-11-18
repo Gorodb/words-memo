@@ -29,10 +29,11 @@ RootStack
 │  ├─ SetsTab          all sets of the active language, [+] → new set sheet, [⋯] → Import by code; long-press set → Pin / Rename / Share / Delete
 │  ├─ LanguagesTab     en / de + custom ✓ active, dictionary Download / Remove; [+] new language; long-press custom → Rename / Delete
 │  └─ SettingsTab      Account (Sign in → sync status + Sign out) · Theme (System/Light/Dark) · Export · Import · dictionary attribution
-├─ Set                 Words / Rules tabs (only when the set has rules); Learn / Flashcards / Study words tiles, "To learn" / "Learned" word lists; [+] word or rule sheet, [⋯] Edit set / Select words / Study set / Study not learned / Reset progress
+├─ Set                 Words / Rules tabs (only when the set has rules); Learn / Flashcards / Study words / Fill the gaps tiles, "To learn" / "Learned" word lists; [+] word or rule sheet, [⋯] Edit set / Select words / Study set / Study not learned / Reset progress
 ├─ Study               one session in one study mode (opens on top of the tabs)
 ├─ Flashcards          full-screen modal: [×] counter [shuffle]; swipe cards of the words to learn
-└─ StudyWords          [×] "Round N of 3"; choose / choose / write game over 10 words, then results
+├─ StudyWords          [×] "Round N of 4"; choose / choose / fill the gaps / write game over 10 words, then results
+└─ FillGaps            [×] fill the gaps over all words to learn (or a selection), then the words to revise
 ```
 
 `Set` and the learning screens sit in the root stack, so both Folders and Sets can open them and they cover the tab bar.
@@ -190,10 +191,16 @@ Every mode has **Shuffle** and **Hide learned**. Hide learned hides revealed or 
 `features/study/studyWords.ts` (pure reducer, unit tested) + `screens/study/StudyWordsScreen.tsx`.
 
 - **Words**: up to 10 random words. From the tile: the set's words to learn. From the Learn menu (or a selection → Study): picked from those words.
-- **Rounds**: 1. see the word, choose the translation of 4; 2. see the translation, choose the word of 4; 3. see the translation, type the word (Hint adds a letter, Check).
+- **Rounds**: 1. see the word, choose the translation of 4; 2. see the translation, choose the word of 4; 3. **fill the gaps** (see below); 4. see the translation, type the word (Hint adds a letter, Check).
   - Wrong options come from other words of the set, then (if there are too few) from other sets of the same language, all different from the answer.
   - After an answer: the right option is green, a wrong pick red; typed answers are green, dark yellow (with a hint) or red with the right answer. A wrong typed answer offers **Mark as correct** for typos: it then counts as right, unless a Hint was used (still a mistake, still repeated, not learned). Then Next.
-  - Each round ends with one repeat pass over the words answered wrong (or with a hint) in it. Mistakes in the repeat pass don't repeat again.
+  - Each round ends with one repeat pass over the words answered wrong (or with a hint) in it. Mistakes in the repeat pass don't repeat again. The gaps round has two repeat passes instead (see below).
+- **Fill the gaps** (`features/study/gaps.ts`, pure; UI `screens/study/GapsAnswer.tsx`, web `pages/study/GapsAnswer.tsx`):
+  - See the translation and the word with 80% of its letters hidden (rounded, at least one). Only letters and digits are hidden; spaces, commas, semicolons, hyphens, apostrophes etc. stay visible. Mistakes of the pass come back with 60% hidden, the mistakes of that pass with 30%, then the round ends (`GAP_RATIOS`). Gaps are picked anew every pass.
+  - Every gap is a one-letter input shown as `_`. A typed letter jumps to the next gap; focusing a filled gap selects its letter, so the next key replaces it; Backspace on an empty gap goes back. Filling the last gap when all are filled checks the word (also Check / Done). Case doesn't matter.
+  - Right: the word in a green frame, then Next. Wrong: the right word with the wrong gap letters in red, then **I was correct** (a typo: counts as right) and Next.
+  - The screen scrolls to the top for every question, so the word stays above the keyboard.
+  - The same game is its own mode: the **Fill the gaps** tile (and the Learn menu, for a selection) runs only the gaps round (`FILL_GAPS_ROUNDS`) over every word to learn, shuffled. It writes nothing to the database; the end lists the words with mistakes to revise, with "Practice mistakes" to go again over them.
 - **End**: words without any mistake or hint in the whole game are marked learned in the database. No mistakes at all: "Well done!" screen; otherwise Learned / To learn lists. Close returns to the set; Continue learning starts a new game with 10 words to learn, this game's mistakes first.
 
 - **Reset progress** (set ⋯ menu): marks every word of the set as not learned, after a confirmation.
@@ -218,6 +225,7 @@ Every mode has **Shuffle** and **Hide learned**. Hide learned hides revealed or 
 16. ✅ **Website** (`web/`): React + Redux Toolkit (RTK Query) + Tailwind, desktop (sidebar) and phone (bottom tabs) layouts. A client of the backend's library routes (account required, nothing stored locally but the session), with dictionary suggestions from the server, the app's backup files and `/s/<CODE>` share links. Deployed as a cPanel Node.js app (`web/README.md`).
 17. ✅ **Starred words and manual order** (app UI; the backend routes support them too): a star next to the speaker on word rows keeps the word at the top of its part ("To learn" / "Learned"); long press drags a word to reorder it within its group. Stars sync (backend migration) and are kept in backups.
 19. ✅ **Rule images**: attach up to 20 images to a rule (app: camera or gallery; website: file picker, drag & drop, paste). Every image is converted to JPEG (quality 0.8) and scaled down to fit Full HD in its orientation (1920 × 1080 or 1080 × 1920), keeping the aspect ratio; the server accepts only JPEG. The rule sheet shows thumbnails; tapping opens a zoomable viewer (app: pinch, pan, double tap, swipe between images and down to close; website: wheel / ctrl+wheel, drag, +/−/fit buttons, keys). Images sync, and backups and share codes carry them.
+20. ✅ **Fill the gaps**: a third Study words round (the word with 80% / 60% / 30% of its letters hidden over the passes) and a separate Fill the gaps mode over the set's words to learn (app; the website has the round). Later: the separate mode on the website.
 18. ✅ **Backend library + dictionaries**: REST routes for everything the website does (languages, folders, sets, words, rules, learned, ordering, backup import/export, share codes), writing the synced tables so phones pull the changes; dictionaries served from the backend instead of a GitHub Release, with lookup routes for the website.
 
 ## Decisions

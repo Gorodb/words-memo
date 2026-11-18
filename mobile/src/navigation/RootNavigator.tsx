@@ -2,6 +2,7 @@ import React from 'react';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { TabNavigator } from './TabNavigator';
 import { SetScreen } from '../screens/sets/SetScreen';
+import { FillGapsScreen } from '../screens/study/FillGapsScreen';
 import { FlashcardsScreen } from '../screens/study/FlashcardsScreen';
 import { StudyScreen } from '../screens/study/StudyScreen';
 import { StudyWordsScreen } from '../screens/study/StudyWordsScreen';
@@ -27,6 +28,11 @@ export function RootNavigator() {
         name="StudyWords"
         component={StudyWordsScreen}
         // No swipe back on iOS: leaving by accident would lose the game.
+        options={{ gestureEnabled: false }}
+      />
+      <Stack.Screen
+        name="FillGaps"
+        component={FillGapsScreen}
         options={{ gestureEnabled: false }}
       />
       <Stack.Screen

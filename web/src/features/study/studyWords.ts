@@ -1,11 +1,15 @@
 /**
  * "Study words" game as a pure reducer (unit tested). Up to 10 words go
- * through three rounds: choose the translation, choose the word, write the
- * word. Each round ends with one repeat pass over the words answered wrong.
- * Words without a single mistake or hint are learned at the end; the screen
- * writes that to the database.
+ * through four rounds: choose the translation, choose the word, fill the
+ * gaps, write the word. Each round ends with repeat passes over the words
+ * answered wrong: one for most rounds, two for the gaps round (fewer letters
+ * hidden each time). Words without a single mistake or hint are learned at
+ * the end; the screen writes that to the database.
+ *
+ * The "Fill the gaps" mode runs the same reducer with `FILL_GAPS_ROUNDS`.
  */
 import type { ID, Word } from '../../domain/types';
+import { GAP_RATIOS, pickGaps, wrongGaps } from './gaps';
 import type { WordSide } from './modes';
 import {
   correctPrefixLength,
@@ -19,7 +23,8 @@ const CHOICES = 4;
 
 export interface StudyWordsRound {
   title: string;
-  kind: 'choose' | 'write';
+  /** gaps: the word with letters hidden (`GAP_RATIOS` per pass), type them. */
+  kind: 'choose' | 'gaps' | 'write';
   prompt: WordSide;
   answer: WordSide;
 }
@@ -38,12 +43,33 @@ export const STUDY_WORDS_ROUNDS: StudyWordsRound[] = [
     answer: 'term',
   },
   {
+    title: 'Fill the gaps',
+    kind: 'gaps',
+    prompt: 'translation',
+    answer: 'term',
+  },
+  {
     title: 'Write the word',
     kind: 'write',
     prompt: 'translation',
     answer: 'term',
   },
 ];
+
+/** The "Fill the gaps" mode: the gaps round alone. */
+export const FILL_GAPS_ROUNDS: StudyWordsRound[] = [
+  {
+    title: 'Fill the gaps',
+    kind: 'gaps',
+    prompt: 'translation',
+    answer: 'term',
+  },
+];
+
+/** First pass plus repeat passes over the mistakes. */
+export function roundPasses(round: StudyWordsRound): number {
+  return round.kind === 'gaps' ? GAP_RATIOS.length : 2;
+}
 
 export type GameWord = Pick<Word, 'id' | 'term' | 'translation'> & {
   /** Learned flag in the database when the game started. */
@@ -58,6 +84,17 @@ export interface OptionPools {
 
 export type StudyWordsAnswer =
   | { kind: 'choose'; choice: string; correct: boolean }
+  /**
+   * letters: one per gap. wrong: indices (into the word's characters) of the
+   * gaps filled wrong. marked: wrong, then "I was correct" (a typo).
+   */
+  | {
+      kind: 'gaps';
+      letters: string[];
+      wrong: number[];
+      correct: boolean;
+      marked: boolean;
+    }
   /**
    * hinted: a Hint was used, which counts as a mistake even when correct.
    * marked: wrong, then "Mark as correct" (a typo).
@@ -75,21 +112,25 @@ export interface StudyWordsState {
   /** Words of the game in their first order. */
   ids: ID[];
   pools: OptionPools;
-  /** Index into STUDY_WORDS_ROUNDS. */
+  /** The rounds of this game (`STUDY_WORDS_ROUNDS` or `FILL_GAPS_ROUNDS`). */
+  rounds: StudyWordsRound[];
+  /** Index into `rounds`. */
   round: number;
-  /** The repeat pass over the words answered wrong in this round. */
-  repeat: boolean;
+  /** 0 = first pass of the round; then repeat passes over its mistakes. */
+  pass: number;
   /** Words of the current pass, in the order they are asked. */
   queue: ID[];
   index: number;
   /** Options per word in the current pass (choose rounds). */
   options: Record<ID, string[]>;
+  /** Hidden letters per word in the current pass (gaps rounds), see gaps.ts. */
+  gaps: Record<ID, number[]>;
   /** Answer to the current question; null = not answered yet. */
   answer: StudyWordsAnswer | null;
   /** Write round: letters shown by Hint, and a remount counter for the input. */
   hints: number;
   revision: number;
-  /** Answered wrong in the current round's first pass (asked again in the repeat). */
+  /** Answered wrong in the current pass (asked again in the next pass, if any). */
   missed: ID[];
   /** Answered wrong or with a hint at least once in the game. */
   mistakes: ID[];
@@ -101,9 +142,11 @@ export interface StudyWordsState {
 export type StudyWordsAction =
   | { type: 'choose'; option: string }
   | { type: 'check'; input: string }
+  /** Gaps round: the letters typed into the gaps, in order. */
+  | { type: 'fill'; letters: string[] }
   /** `input`: what is typed now; its correct beginning is kept. */
   | { type: 'hint'; input: string }
-  /** Write round: a wrong answer was a typo. Still a mistake after a Hint. */
+  /** Write / gaps round: a wrong answer was a typo. Still a mistake after a Hint. */
   | { type: 'markCorrect' }
   | { type: 'next'; random?: () => number };
 
@@ -173,15 +216,15 @@ function startPass(
   state: StudyWordsState,
   round: number,
   ids: ID[],
-  repeat: boolean,
+  pass: number,
   random: () => number,
 ): StudyWordsState {
-  const { kind, answer } = STUDY_WORDS_ROUNDS[round];
+  const { kind, answer } = state.rounds[round];
   const queue = shuffled(ids, random);
   return {
     ...state,
     round,
-    repeat,
+    pass,
     queue,
     index: 0,
     options:
@@ -193,11 +236,20 @@ function startPass(
             ]),
           )
         : {},
+    gaps:
+      kind === 'gaps'
+        ? Object.fromEntries(
+            queue.map(id => [
+              id,
+              pickGaps(state.words[id][answer], GAP_RATIOS[pass], random),
+            ]),
+          )
+        : {},
     answer: null,
     beforeAnswer: null,
     hints: 0,
     revision: 0,
-    missed: repeat ? state.missed : [],
+    missed: [],
   };
 }
 
@@ -205,6 +257,7 @@ export function createStudyWords(
   words: Word[],
   pools: OptionPools,
   random: () => number = Math.random,
+  rounds: StudyWordsRound[] = STUDY_WORDS_ROUNDS,
 ): StudyWordsState {
   const initial: StudyWordsState = {
     words: Object.fromEntries(
@@ -220,11 +273,13 @@ export function createStudyWords(
     ),
     ids: words.map(w => w.id),
     pools,
+    rounds,
     round: 0,
-    repeat: false,
+    pass: 0,
     queue: [],
     index: 0,
     options: {},
+    gaps: {},
     answer: null,
     hints: 0,
     revision: 0,
@@ -235,7 +290,7 @@ export function createStudyWords(
   };
   return words.length === 0
     ? initial
-    : startPass(initial, 0, initial.ids, false, random);
+    : startPass(initial, 0, initial.ids, 0, random);
 }
 
 export function currentWord(state: StudyWordsState): GameWord | null {
@@ -247,7 +302,13 @@ export function currentWord(state: StudyWordsState): GameWord | null {
 }
 
 export function currentRound(state: StudyWordsState): StudyWordsRound {
-  return STUDY_WORDS_ROUNDS[state.round];
+  return state.rounds[state.round];
+}
+
+/** Hidden letters of the current word (gaps rounds), see gaps.ts. */
+export function currentGaps(state: StudyWordsState): number[] {
+  const word = currentWord(state);
+  return word ? state.gaps[word.id] ?? [] : [];
 }
 
 /** The text the user has to give for the current question. */
@@ -266,7 +327,7 @@ function answered(
     ...state,
     answer,
     beforeAnswer: { missed: state.missed, mistakes: state.mistakes },
-    missed: mistake && !state.repeat ? add(state.missed) : state.missed,
+    missed: mistake ? add(state.missed) : state.missed,
     mistakes: mistake ? add(state.mistakes) : state.mistakes,
   };
 }
@@ -302,8 +363,33 @@ export function studyWordsReducer(
         marked: false,
       });
 
+    case 'fill': {
+      if (state.answer || currentRound(state).kind !== 'gaps') {
+        return state;
+      }
+      const wrong = wrongGaps(
+        expected(state, word!),
+        currentGaps(state),
+        action.letters,
+      );
+      return answered(state, word!, {
+        kind: 'gaps',
+        letters: action.letters,
+        wrong,
+        correct: wrong.length === 0,
+        marked: false,
+      });
+    }
+
     case 'markCorrect': {
       const { answer, beforeAnswer } = state;
+      if (answer?.kind === 'gaps' && !answer.correct) {
+        return {
+          ...state,
+          answer: { ...answer, correct: true, marked: true },
+          ...(beforeAnswer && beforeAnswer),
+        };
+      }
       if (answer?.kind !== 'write' || answer.correct) {
         return state;
       }
@@ -344,11 +430,20 @@ export function studyWordsReducer(
           revision: 0,
         };
       }
-      if (!state.repeat && state.missed.length > 0) {
-        return startPass(state, state.round, state.missed, true, random);
+      if (
+        state.pass + 1 < roundPasses(currentRound(state)) &&
+        state.missed.length > 0
+      ) {
+        return startPass(
+          state,
+          state.round,
+          state.missed,
+          state.pass + 1,
+          random,
+        );
       }
-      if (state.round + 1 < STUDY_WORDS_ROUNDS.length) {
-        return startPass(state, state.round + 1, state.ids, false, random);
+      if (state.round + 1 < state.rounds.length) {
+        return startPass(state, state.round + 1, state.ids, 0, random);
       }
       return { ...state, answer: null, finished: true };
     }

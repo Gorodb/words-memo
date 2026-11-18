@@ -21,6 +21,7 @@ import {
   GraduationCap,
   ListChecks,
   Plus,
+  TextCursorInput,
 } from 'lucide-react-native';
 import { ActionTile } from '../../components/ActionTile';
 import { useActionMenu } from '../../components/ActionMenuSheet';
@@ -299,6 +300,13 @@ export function SetScreen({ navigation, route }: Props) {
               navigation.navigate('StudyWords', { setId, wordIds });
             },
           },
+          {
+            label: 'Fill the gaps',
+            onPress: () => {
+              setSelected(null);
+              navigation.navigate('FillGaps', { setId, wordIds });
+            },
+          },
         ],
       }),
     [openMenu, navigation, setId],
@@ -354,30 +362,38 @@ export function SetScreen({ navigation, route }: Props) {
     );
   }, [set, words, navigation]);
 
-  /** "Study words" over the words to learn; offers a reset once all are learned. */
-  const openStudyWords = useCallback(() => {
-    if (!set) {
-      return;
-    }
-    if ((words ?? []).some(w => w.learnedAt === null)) {
-      navigation.navigate('StudyWords', { setId: set.id });
-      return;
-    }
-    Alert.alert(
-      'All words are learned',
-      'Study words picks words to learn. Reset progress to go through the whole set again.',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Reset and start',
-          onPress: async () => {
-            await resetLearned(set.id);
-            navigation.navigate('StudyWords', { setId: set.id });
+  /**
+   * "Study words" or "Fill the gaps" over the words to learn; offers a reset
+   * once all are learned.
+   */
+  const openToLearn = useCallback(
+    (screen: 'StudyWords' | 'FillGaps') => {
+      if (!set) {
+        return;
+      }
+      if ((words ?? []).some(w => w.learnedAt === null)) {
+        navigation.navigate(screen, { setId: set.id });
+        return;
+      }
+      Alert.alert(
+        'All words are learned',
+        `${
+          screen === 'StudyWords' ? 'Study words' : 'Fill the gaps'
+        } uses the words to learn. Reset progress to go through the whole set again.`,
+        [
+          { text: 'Cancel', style: 'cancel' },
+          {
+            text: 'Reset and start',
+            onPress: async () => {
+              await resetLearned(set.id);
+              navigation.navigate(screen, { setId: set.id });
+            },
           },
-        },
-      ],
-    );
-  }, [set, words, navigation]);
+        ],
+      );
+    },
+    [set, words, navigation],
+  );
 
   const openSetMenu = useCallback(() => {
     if (!set) {
@@ -573,8 +589,8 @@ export function SetScreen({ navigation, route }: Props) {
                   <ActionTile
                     icon={GraduationCap}
                     title="Learn"
-                    // The study modes plus "Study words".
-                    subtitle={`${STUDY_MODES.length + 1} study modes`}
+                    // The study modes plus "Study words" and "Fill the gaps".
+                    subtitle={`${STUDY_MODES.length + 2} study modes`}
                     onPress={openLearn}
                   />
                   <ActionTile
@@ -600,7 +616,17 @@ export function SetScreen({ navigation, route }: Props) {
                           )} words · choose, then write`
                         : 'All learned'
                     }
-                    onPress={openStudyWords}
+                    onPress={() => openToLearn('StudyWords')}
+                  />
+                  <ActionTile
+                    icon={TextCursorInput}
+                    title="Fill the gaps"
+                    subtitle={
+                      toLearnCount > 0
+                        ? `${toLearnCount} to learn`
+                        : 'All learned'
+                    }
+                    onPress={() => openToLearn('FillGaps')}
                   />
                 </View>
               </View>

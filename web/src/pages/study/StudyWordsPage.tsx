@@ -3,12 +3,12 @@ import { useLocation, useNavigate, useParams } from 'react-router';
 import type { ID } from '../../domain/types';
 import {
   createStudyWords,
+  currentGaps,
   currentRound,
   currentWord,
   expectedAnswer,
   hintSeed,
   pickStudyWords,
-  STUDY_WORDS_ROUNDS,
   studyWordsReducer,
   studyWordsResult,
   type GameWord,
@@ -19,6 +19,7 @@ import { loadWords, sampleWordsOutsideSet, setLearnedMany } from '../../store/ac
 import { Button } from '../../ui/Button';
 import { EmptyState, LabeledDivider, LoadState } from '../../ui/common';
 import { attempt } from '../../ui/dialogs';
+import { GapsAnswer } from './GapsAnswer';
 import { STATUS_CLASSES, StudyShell } from './StudyShell';
 
 /** Wrong options from other sets when the set has too few words. */
@@ -41,7 +42,7 @@ async function newGame(
   return createStudyWords(pickStudyWords(candidates, first), { set: setWords, other });
 }
 
-/** "Study words": choose the translation, choose the word, write the word. */
+/** "Study words": choose the translation, choose the word, fill the gaps, write the word. */
 export function StudyWordsPage() {
   const { setId = '' } = useParams();
   const { state } = useLocation() as { state: { wordIds?: ID[] } | null };
@@ -160,15 +161,15 @@ function Game({
 
   return (
     <StudyShell
-      title={`Round ${game.round + 1} of ${STUDY_WORDS_ROUNDS.length}`}
-      counter={`${round.title}${game.repeat ? ' · mistakes again' : ''} · ${game.index + 1} / ${game.queue.length}`}
+      title={`Round ${game.round + 1} of ${game.rounds.length}`}
+      counter={`${round.title}${game.pass > 0 ? ' · mistakes again' : ''} · ${game.index + 1} / ${game.queue.length}`}
       closeTo={closeTo}
     >
       <div className="h-1.5 overflow-hidden rounded-full bg-surface-2">
         <div
           className="h-full rounded-full bg-primary transition-all"
           style={{
-            width: `${((game.round + game.index / Math.max(game.queue.length, 1)) / STUDY_WORDS_ROUNDS.length) * 100}%`,
+            width: `${((game.round + game.index / Math.max(game.queue.length, 1)) / game.rounds.length) * 100}%`,
           }}
         />
       </div>
@@ -178,9 +179,31 @@ function Game({
         </p>
         {round.kind === 'choose' ? (
           <ChooseOptions game={game} onChoose={option => dispatch({ type: 'choose', option })} />
+        ) : round.kind === 'gaps' ? (
+          <>
+            <GapsAnswer
+              key={`${game.round}/${game.pass}/${game.index}`}
+              term={word[round.answer]}
+              gaps={currentGaps(game)}
+              answer={game.answer?.kind === 'gaps' ? game.answer : null}
+              onFill={letters => dispatch({ type: 'fill', letters })}
+            />
+            {game.answer?.kind === 'gaps' && (!game.answer.correct || game.answer.marked) ? (
+              <div className="flex justify-center">
+                {game.answer.marked ? (
+                  <p className="text-sm text-muted">Marked as correct.</p>
+                ) : (
+                  // A typo: counts as right.
+                  <Button variant="secondary" onClick={() => dispatch({ type: 'markCorrect' })}>
+                    I was correct
+                  </Button>
+                )}
+              </div>
+            ) : null}
+          </>
         ) : (
           <WriteAnswer
-            key={`${game.round}/${game.repeat}/${game.index}`}
+            key={`${game.round}/${game.pass}/${game.index}`}
             game={game}
             onCheck={input => dispatch({ type: 'check', input })}
             onHint={input => dispatch({ type: 'hint', input })}

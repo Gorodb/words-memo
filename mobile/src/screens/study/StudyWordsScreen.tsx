@@ -15,6 +15,7 @@ import {
   Text,
   TextInput,
   View,
+  type ScrollViewInstance,
 } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -32,6 +33,7 @@ import { useQuery } from '../../db/useQuery';
 import type { ID, Word } from '../../domain/types';
 import {
   createStudyWords,
+  currentGaps,
   currentRound,
   currentWord,
   expectedAnswer,
@@ -39,7 +41,6 @@ import {
   pickStudyWords,
   studyWordsReducer,
   studyWordsResult,
-  STUDY_WORDS_ROUNDS,
   type GameWord,
   type OptionPools,
   type StudyWordsState,
@@ -48,6 +49,7 @@ import { useAppTheme } from '../../theme/ThemeProvider';
 import { plural } from '../../utils/plural';
 import { useKeyboardHeight } from '../../utils/useKeyboardHeight';
 import type { RootStackParamList } from '../../navigation/types';
+import { GapsAnswer } from './GapsAnswer';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'StudyWords'>;
 
@@ -58,8 +60,8 @@ const ASSISTED = '#B8860B';
 const OTHER_POOL_SIZE = 200;
 
 /**
- * "Study words": up to 10 words through three rounds (choose the translation,
- * choose the word, write the word), then a result. Words answered without a
+ * "Study words": up to 10 words through four rounds (choose the translation,
+ * choose the word, fill the gaps, write the word), then a result. Words answered without a
  * mistake or hint are marked as learned.
  */
 export function StudyWordsScreen({ navigation, route }: Props) {
@@ -175,6 +177,11 @@ function Game({
   );
   const word = currentWord(state);
   const round = currentRound(state);
+  const scroll = useRef<ScrollViewInstance>(null);
+  // Every question starts at the top, so the word is above the keyboard.
+  useEffect(() => {
+    scroll.current?.scrollTo({ y: 0, animated: false });
+  }, [state.round, state.pass, state.index]);
 
   // Save the learned words once, when the game ends.
   const saved = useRef(false);
@@ -198,12 +205,13 @@ function Game({
     navigation.setOptions({
       title: state.finished
         ? 'Results'
-        : `Round ${state.round + 1} of ${STUDY_WORDS_ROUNDS.length}`,
+        : `Round ${state.round + 1} of ${state.rounds.length}`,
     });
-  }, [navigation, state.finished, state.round]);
+  }, [navigation, state.finished, state.round, state.rounds.length]);
 
   return (
     <ScrollView
+      ref={scroll}
       keyboardShouldPersistTaps="handled"
       contentContainerStyle={[
         styles.content,
@@ -227,7 +235,7 @@ function Game({
         <>
           <View style={styles.progress}>
             <Text style={[styles.roundTitle, { color: colors.text }]}>
-              {state.repeat ? `${round.title} · mistakes` : round.title}
+              {state.pass > 0 ? `${round.title} · mistakes` : round.title}
             </Text>
             <Text style={[styles.counter, { color: colors.textSecondary }]}>
               {state.index + 1} / {state.queue.length}
@@ -249,10 +257,19 @@ function Game({
               word={word}
               onChoose={option => dispatch({ type: 'choose', option })}
             />
+          ) : round.kind === 'gaps' ? (
+            <GapsAnswer
+              // Fresh gaps for every question.
+              key={`${state.round}-${state.pass}-${state.index}`}
+              term={word[round.answer]}
+              gaps={currentGaps(state)}
+              answer={state.answer?.kind === 'gaps' ? state.answer : null}
+              onFill={letters => dispatch({ type: 'fill', letters })}
+            />
           ) : (
             <WriteAnswer
               // A fresh input for every question and after every Hint.
-              key={`${state.round}-${state.repeat}-${state.index}-${state.revision}`}
+              key={`${state.round}-${state.pass}-${state.index}-${state.revision}`}
               state={state}
               onHint={input => dispatch({ type: 'hint', input })}
               onCheck={input => dispatch({ type: 'check', input })}
@@ -264,6 +281,14 @@ function Game({
                 // A typo: counts as right, unless a Hint was used.
                 <TextButton
                   title="Mark as correct"
+                  variant="secondary"
+                  onPress={() => dispatch({ type: 'markCorrect' })}
+                />
+              ) : null}
+              {state.answer.kind === 'gaps' && !state.answer.correct ? (
+                // A typo: counts as right.
+                <TextButton
+                  title="I was correct"
                   variant="secondary"
                   onPress={() => dispatch({ type: 'markCorrect' })}
                 />

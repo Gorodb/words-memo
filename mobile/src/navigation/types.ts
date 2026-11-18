@@ -26,6 +26,11 @@ export type RootStackParamList = {
    * (a selection), else of the set's words that are not learned.
    */
   StudyWords: { setId: ID; wordIds?: ID[] };
+  /**
+   * "Fill the gaps" over every word of `wordIds` when given (a selection),
+   * else over the set's words that are not learned.
+   */
+  FillGaps: { setId: ID; wordIds?: ID[] };
 };
 
 declare global {
