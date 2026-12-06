@@ -1,6 +1,8 @@
-import React, { useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import { Alert, ScrollView } from 'react-native';
 import {
+  Bell,
+  BellOff,
   Check,
   Download,
   LogIn,
@@ -9,7 +11,7 @@ import {
   Upload,
 } from 'lucide-react-native';
 import { useActionMenu } from '../../components/ActionMenuSheet';
-import { signInForm } from '../../components/formSheet/forms';
+import { activeHoursForm, signInForm } from '../../components/formSheet/forms';
 import { useFormSheet } from '../../components/formSheet/FormSheet';
 import { ListRow } from '../../components/ListRow';
 import { SectionHeader } from '../../components/SectionHeader';
@@ -21,10 +23,11 @@ import {
   saveFullBackup,
   shareFullBackup,
 } from '../../features/backup/backupFiles';
-import {
-  describeSummary,
-  importsAnything,
-} from '../../features/backup/merge';
+import { describeSummary, importsAnything } from '../../features/backup/merge';
+import { formatMinute } from '../../features/reminders/plan';
+import { useReminderStore } from '../../features/reminders/reminderStore';
+import { getSet } from '../../db/repositories/sets';
+import { useQuery } from '../../db/useQuery';
 import {
   register,
   signIn,
@@ -120,6 +123,34 @@ export function SettingsScreen() {
   const menu = useActionMenu();
   const sheet = useFormSheet();
   const [busy, setBusy] = useState(false);
+  const reminders = useReminderStore();
+  const loadReminderSet = useCallback(
+    () => (reminders.setId ? getSet(reminders.setId) : Promise.resolve(null)),
+    [reminders.setId],
+  );
+  const { data: reminderSet } = useQuery(loadReminderSet, ['sets']);
+  const activeHours = `${formatMinute(reminders.hours.start)}–${formatMinute(
+    reminders.hours.end,
+  )}`;
+
+  const openHours = () =>
+    sheet.open(
+      activeHoursForm({ hours: reminders.hours, onSubmit: reminders.setHours }),
+    );
+
+  const openReminders = () =>
+    menu.open({
+      title: 'Word reminders',
+      items: [
+        { label: `Active hours: ${activeHours}`, onPress: openHours },
+        {
+          label: 'Turn off',
+          destructive: true,
+          disabled: !reminders.setId,
+          onPress: reminders.disable,
+        },
+      ],
+    });
 
   const openSignIn = () =>
     sheet.open(signInForm({ onSubmit: signInOrRegister }));
@@ -242,6 +273,28 @@ export function SettingsScreen() {
           }
         />
       ))}
+
+      <SectionHeader title="Reminders" />
+      <ListRow
+        title={
+          reminders.setId && reminderSet
+            ? `${reminderSet.name} · every ${reminders.interval} min`
+            : 'Off'
+        }
+        subtitle={
+          reminders.setId
+            ? `Starred words, ${activeHours}`
+            : `Starred words of a set during the day (${activeHours}). Turn them on in the set's ⋯ menu.`
+        }
+        onPress={openReminders}
+        right={
+          reminders.setId ? (
+            <Bell color={colors.textSecondary} size={20} />
+          ) : (
+            <BellOff color={colors.textSecondary} size={20} />
+          )
+        }
+      />
 
       <SectionHeader title="Backup" />
       <ListRow

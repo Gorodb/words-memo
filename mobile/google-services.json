@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "471510294390",
+    "project_id": "wordsmemo-e0691",
+    "storage_bucket": "wordsmemo-e0691.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:471510294390:android:0da7daa0802ed07910a457",
+        "android_client_info": {
+          "package_name": "com.wordslearning"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDy2hp4Fzsjl6zg_-8KDu5BU2m5XzHEXu0"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

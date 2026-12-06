@@ -20,6 +20,8 @@ import { useAppTheme } from '../../theme/ThemeProvider';
 
 interface Props {
   word: Word;
+  /** Tinted for a moment (the word a reminder opened). */
+  highlighted?: boolean;
   expanded: boolean;
   onToggleExpanded: () => void;
   onEdit: () => void;
@@ -53,6 +55,7 @@ const ICON_HIT_SLOP = 8;
  */
 export function WordRow({
   word,
+  highlighted,
   expanded,
   onToggleExpanded,
   onEdit,
@@ -128,6 +131,12 @@ export function WordRow({
         accessibilityLabel={word.term}
         style={[styles.row, { backgroundColor: colors.surface }]}
       >
+        {highlighted ? (
+          <View
+            pointerEvents="none"
+            style={[styles.highlight, { backgroundColor: colors.primary }]}
+          />
+        ) : null}
         {selection ? (
           <CheckIcon
             color={selection.selected ? colors.primary : colors.textSecondary}
@@ -263,6 +272,7 @@ const styles = StyleSheet.create({
     paddingRight: 4,
     paddingVertical: 12,
   },
+  highlight: { ...StyleSheet.absoluteFill, opacity: 0.12 },
   text: { flex: 1, paddingTop: 2 },
   side: { alignItems: 'flex-end' },
   // Lines the last icon up with the button's text (its padding is 12, the icon's 4).

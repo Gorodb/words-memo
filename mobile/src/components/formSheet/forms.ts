@@ -12,6 +12,11 @@ import {
 } from '../../features/dictionary/dictionary';
 import { MAX_RULE_IMAGES } from '../../features/backup/format';
 import { pickImages } from '../../features/images/pickImages';
+import {
+  formatMinute,
+  parseMinute,
+  type ActiveHours,
+} from '../../features/reminders/plan';
 import { isDictionaryInstalled } from '../../features/dictionary/dictionaryStore';
 import type { DictionaryEntry } from '../../features/dictionary/queries';
 import {
@@ -293,5 +298,41 @@ export function wordOrRuleForm(options: {
       { label: 'Rule', options: options.rule },
     ],
     initial: options.ruleFirst ? 1 : 0,
+  };
+}
+
+/** From / To times of the word reminders (24-hour clock, "09:00"). */
+export function activeHoursForm(options: {
+  hours: ActiveHours;
+  onSubmit: (hours: ActiveHours) => void;
+}): FormSheetOptions {
+  return {
+    title: 'Active hours',
+    errorTitle: 'Could not save',
+    fields: [
+      {
+        key: 'start',
+        label: 'From',
+        placeholder: '09:00',
+        initialValue: formatMinute(options.hours.start),
+        required: true,
+      },
+      {
+        key: 'end',
+        label: 'To',
+        placeholder: '22:00',
+        initialValue: formatMinute(options.hours.end),
+        required: true,
+        hint: 'Reminders come only between these times.',
+      },
+    ],
+    onSubmit: ({ values }) => {
+      const start = parseMinute(values.start);
+      const end = parseMinute(values.end);
+      if (start === null || end === null) {
+        throw new Error('Enter times like 09:00 and 22:00.');
+      }
+      options.onSubmit({ start, end });
+    },
   };
 }

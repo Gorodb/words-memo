@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Status bar icon of the word reminders: a flashcard with word lines (one color, Android tints it). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M6.5,3H15.5A2.5,2.5 0,0 1,18 5.5V18.5A2.5,2.5 0,0 1,15.5 21H6.5A2.5,2.5 0,0 1,4 18.5V5.5A2.5,2.5 0,0 1,6.5 3ZM7,5H15A1,1 0,0 1,16 6V18A1,1 0,0 1,15 19H7A1,1 0,0 1,6 18V6A1,1 0,0 1,7 5Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M8,8H14V9.6H8ZM8,11.4H13V12.6H8ZM8,14.4H11.5V15.6H8Z" />
+</vector>

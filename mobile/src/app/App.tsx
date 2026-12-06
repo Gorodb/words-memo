@@ -5,6 +5,8 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { BottomSheetModalProvider } from '@gorhom/bottom-sheet';
 import BootSplash from 'react-native-bootsplash';
+import { onNavigationReady } from '../features/reminders/reminders';
+import { navigationRef } from '../navigation/navigationRef';
 import { RootNavigator } from '../navigation/RootNavigator';
 import { ThemeProvider, useAppTheme } from '../theme/ThemeProvider';
 import { bootstrap } from './bootstrap';
@@ -13,8 +15,12 @@ function ThemedApp() {
   const { isDark, navigationTheme } = useAppTheme();
   return (
     <NavigationContainer
+      ref={navigationRef}
       theme={navigationTheme}
-      onReady={() => BootSplash.hide({ fade: true })}
+      onReady={() => {
+        BootSplash.hide({ fade: true });
+        onNavigationReady();
+      }}
     >
       <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
       <BottomSheetModalProvider>

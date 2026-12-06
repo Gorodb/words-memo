@@ -17,7 +17,8 @@ export type TabParamList = {
 /** Screens pushed above the tab bar, reachable from both Folders and Sets tabs. */
 export type RootStackParamList = {
   Tabs: NavigatorScreenParams<TabParamList>;
-  Set: { setId: ID; title: string };
+  /** `wordId`: scroll to this word and highlight it (from a reminder). */
+  Set: { setId: ID; title: string; wordId?: ID };
   Study: { wordIds: ID[]; modeId: StudyModeId };
   /** Flashcards over the set's words that are not learned yet. */
   Flashcards: { setId: ID };

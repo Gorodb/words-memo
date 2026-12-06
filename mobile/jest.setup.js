@@ -90,3 +90,30 @@ jest.mock('@react-native-community/netinfo', () =>
 jest.mock('@mhpdev/react-native-speech', () =>
   require('@mhpdev/react-native-speech/jest'),
 );
+
+// Native module: scheduling and permissions do nothing in tests.
+jest.mock('@notifee/react-native', () => ({
+  __esModule: true,
+  default: {
+    requestPermission: jest.fn(() =>
+      Promise.resolve({ authorizationStatus: 1 }),
+    ),
+    openNotificationSettings: jest.fn(() => Promise.resolve()),
+    createChannel: jest.fn(() => Promise.resolve('channel')),
+    createTriggerNotification: jest.fn(() => Promise.resolve('id')),
+    getNotificationSettings: jest.fn(() =>
+      Promise.resolve({ android: { alarm: 1 } }),
+    ),
+    openAlarmPermissionSettings: jest.fn(() => Promise.resolve()),
+    cancelTriggerNotifications: jest.fn(() => Promise.resolve()),
+    getInitialNotification: jest.fn(() => Promise.resolve(null)),
+    onForegroundEvent: jest.fn(() => () => {}),
+    onBackgroundEvent: jest.fn(),
+  },
+  AlarmType: { SET_AND_ALLOW_WHILE_IDLE: 1, SET_EXACT_AND_ALLOW_WHILE_IDLE: 3 },
+  AndroidNotificationSetting: { ENABLED: 1 },
+  AndroidImportance: { DEFAULT: 3 },
+  AuthorizationStatus: { DENIED: 0, AUTHORIZED: 1 },
+  EventType: { PRESS: 1 },
+  TriggerType: { TIMESTAMP: 0 },
+}));

@@ -60,6 +60,17 @@ import {
 import { useQuery } from '../../db/useQuery';
 import { ruleTitle } from '../../domain/rules';
 import type { ID, Rule, Word } from '../../domain/types';
+import {
+  formatMinute,
+  REMINDER_INTERVALS,
+  type ReminderInterval,
+} from '../../features/reminders/plan';
+import {
+  ensureNotificationPermission,
+  exactAlarmsAllowed,
+  openExactAlarmSettings,
+} from '../../features/reminders/reminders';
+import { useReminderStore } from '../../features/reminders/reminderStore';
 import { STUDY_MODES } from '../../features/study/modes';
 import { STUDY_WORDS_COUNT } from '../../features/study/studyWords';
 import { useSettingsStore } from '../../store/settingsStore';
@@ -134,7 +145,7 @@ type Tab = 'words' | 'rules';
  * Header: + (add word or rule) and ⋯ (Edit set / Select words / Study … / Reset).
  */
 export function SetScreen({ navigation, route }: Props) {
-  const { setId } = route.params;
+  const { setId, wordId } = route.params;
   const { colors } = useAppTheme();
   const insets = useSafeAreaInsets();
   const form = useFormSheet();
@@ -175,6 +186,37 @@ export function SetScreen({ navigation, route }: Props) {
       navigation.goBack(); // deleted
     }
   }, [set, navigation]);
+
+  const listRef = useRef<FlatList<ListItem>>(null);
+  const [highlighted, setHighlighted] = useState<ID | null>(null);
+
+  // Opened from a reminder: scroll to its word and highlight it for a moment.
+  useEffect(() => {
+    if (!wordId || !words) {
+      return;
+    }
+    if (activeTab !== 'words') {
+      setTab('words'); // the list mounts on the next render
+      return;
+    }
+    navigation.setParams({ wordId: undefined });
+    const index = listItems(words).findIndex(item => item.key === wordId);
+    if (index < 0) {
+      return; // deleted since
+    }
+    setHighlighted(wordId);
+    requestAnimationFrame(() =>
+      listRef.current?.scrollToIndex({ index, viewPosition: 0.3 }),
+    );
+  }, [wordId, words, activeTab, navigation]);
+
+  useEffect(() => {
+    if (!highlighted) {
+      return;
+    }
+    const timer = setTimeout(() => setHighlighted(null), HIGHLIGHT_MS);
+    return () => clearTimeout(timer);
+  }, [highlighted]);
 
   // A drop shows the new order at once; it's dropped when the DB write
   // brings new `words`.
@@ -395,6 +437,68 @@ export function SetScreen({ navigation, route }: Props) {
     [set, words, navigation],
   );
 
+  const reminders = useReminderStore();
+  const remindersOn = reminders.setId === setId;
+
+  const turnOnReminders = useCallback(
+    async (interval: ReminderInterval) => {
+      if (!(await ensureNotificationPermission())) {
+        return;
+      }
+      const { setId: previous, hours, enable } = useReminderStore.getState();
+      enable(setId, interval);
+      const starred = (words ?? []).filter(w => w.favoriteAt !== null).length;
+      const replaced =
+        previous && previous !== setId
+          ? '\n\nReminders of the other set are turned off.'
+          : '';
+      const exact = await exactAlarmsAllowed();
+      Alert.alert(
+        'Reminders are on',
+        (starred === 0
+          ? 'Star words in this set to get them in reminders.'
+          : `${plural(
+              starred,
+              'starred word',
+            )}, one every ${interval} minutes from ${formatMinute(
+              hours.start,
+            )} to ${formatMinute(hours.end)}.`) +
+          replaced +
+          (exact
+            ? ''
+            : '\n\nAllow "Alarms & reminders" so they come on time; without it Android may delay them by several minutes.'),
+        exact
+          ? undefined
+          : [
+              { text: 'Not now', style: 'cancel' },
+              { text: 'Open settings', onPress: openExactAlarmSettings },
+            ],
+      );
+    },
+    [setId, words],
+  );
+
+  const openRemindersMenu = useCallback(
+    () =>
+      openMenu({
+        title: 'Remind starred words',
+        items: [
+          ...REMINDER_INTERVALS.map(interval => ({
+            label: `Every ${interval} minutes${
+              remindersOn && reminders.interval === interval ? ' (on)' : ''
+            }`,
+            onPress: () => turnOnReminders(interval),
+          })),
+          {
+            label: 'Off',
+            disabled: !remindersOn,
+            onPress: reminders.disable,
+          },
+        ],
+      }),
+    [openMenu, remindersOn, reminders, turnOnReminders],
+  );
+
   const openSetMenu = useCallback(() => {
     if (!set) {
       return;
@@ -431,6 +535,13 @@ export function SetScreen({ navigation, route }: Props) {
             }),
         },
         {
+          label: remindersOn
+            ? `Reminders: every ${reminders.interval} min`
+            : 'Remind starred words…',
+          // Runs after this menu has closed, so it can open another one.
+          onPress: openRemindersMenu,
+        },
+        {
           label: 'Select words',
           disabled: all.length === 0,
           onPress: () => {
@@ -464,6 +575,9 @@ export function SetScreen({ navigation, route }: Props) {
     openForm,
     startStudy,
     confirmResetLearned,
+    remindersOn,
+    reminders.interval,
+    openRemindersMenu,
   ]);
 
   const allSelected =
@@ -577,7 +691,20 @@ export function SetScreen({ navigation, route }: Props) {
         />
       ) : (
         <ReorderableList
+          ref={listRef}
           data={items}
+          onScrollToIndexFailed={({ index, averageItemLength }) => {
+            // Rows not measured yet: jump near the row, then aim again.
+            listRef.current?.scrollToOffset({
+              offset: index * averageItemLength,
+              animated: false,
+            });
+            setTimeout(
+              () =>
+                listRef.current?.scrollToIndex({ index, viewPosition: 0.3 }),
+              100,
+            );
+          }}
           keyExtractor={item => item.key}
           onReorder={onReorder}
           dragEnabled={!selected}
@@ -640,6 +767,7 @@ export function SetScreen({ navigation, route }: Props) {
             return (
               <DraggableWordRow
                 word={item}
+                highlighted={highlighted === item.id}
                 expanded={expanded.has(item.id)}
                 onToggleExpanded={() =>
                   setExpanded(prev => toggle(prev, item.id))
@@ -711,6 +839,8 @@ export function SetScreen({ navigation, route }: Props) {
 }
 
 const BAR_HEIGHT = 56;
+/** How long the word opened from a reminder stays highlighted. */
+const HIGHLIGHT_MS = 2500;
 /** Space below the last word. */
 const LIST_END_SPACE = 32;
 
